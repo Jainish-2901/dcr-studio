@@ -1,0 +1,43 @@
+name: Daily Birthday Reminders Cron
+
+on:
+  schedule:
+    # 03:30 UTC daily = 09:00 AM IST
+    - cron: '30 3 * * *'
+  workflow_dispatch:
+
+jobs:
+  trigger-birthday-reminders:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Call DCR Studio daily birthdays endpoint
+        env:
+          BACKEND_URL: ${{ secrets.BACKEND_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$BACKEND_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "ERROR: BACKEND_URL and CRON_SECRET GitHub secrets must be configured."
+            exit 1
+          fi
+
+          CLEAN_URL="${BACKEND_URL%/}"
+          echo "Triggering ${CLEAN_URL}/api/reminders/daily-birthdays ..."
+
+          RESPONSE=$(curl -sS -w "\n%{http_code}" \
+            --max-time 90 \
+            -X POST "${CLEAN_URL}/api/reminders/daily-birthdays" \
+            -H "X-Cron-Secret: ${CRON_SECRET}" \
+            -H "Content-Type: application/json")
+
+          HTTP_BODY=$(echo "$RESPONSE" | sed '$d')
+          HTTP_CODE=$(echo "$RESPONSE" | tail -n1)
+
+          echo "HTTP Status: $HTTP_CODE"
+          echo "Response: $HTTP_BODY"
+
+          if [ "$HTTP_CODE" -lt 200 ] || [ "$HTTP_CODE" -ge 300 ]; then
+            echo "FAILED: Daily birthday reminder endpoint returned HTTP $HTTP_CODE"
+            exit 1
+          fi

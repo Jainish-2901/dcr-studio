@@ -1,0 +1,18 @@
+{
+  "name": "DCR Studio — Dabgarwad Cha Raja",
+  "short_name": "DCR Studio",
+  "description": "Instagram Story Poster Studio, Dynamic Theme Builder & Birthday Wishes for Dabgarwad Cha Raja, Ahmedabad.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#140306",
+  "theme_color": "#24050A",
+  "icons": [
+    {
+      "src": "/assets/dcr-logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

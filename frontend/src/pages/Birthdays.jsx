@@ -1,0 +1,265 @@
+import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import toast from 'react-hot-toast';
+import { Cake, Edit3, RefreshCw, Send, Sparkles } from 'lucide-react';
+import { api } from '../lib/api';
+import { formatDateGujarati } from '../lib/gujarati';
+import Modal from '../components/Modal';
+
+export default function Birthdays() {
+  const [data, setData] = useState({ today: [], tomorrow: [], upcoming: [], all: [], year: 2026 });
+  const [tab, setTab] = useState('upcoming'); // 'today' | 'upcoming' | 'all'
+  const [loading, setLoading] = useState(true);
+
+  const [wishModalGuest, setWishModalGuest] = useState(null);
+  const [wishText, setWishText] = useState('');
+  const [wishBusy, setWishBusy] = useState(false);
+  const [renderBusy, setRenderBusy] = useState(false);
+
+  const loadBirthdays = async () => {
+    try {
+      const res = await api.get('/api/birthdays');
+      setData(res || { today: [], tomorrow: [], upcoming: [], all: [], year: 2026 });
+    } catch (err) {
+      toast.error(err.message || 'Failed to load birthdays.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadBirthdays();
+  }, []);
+
+  const openWishModal = (guest) => {
+    setWishModalGuest(guest);
+    setWishText(guest.current_year_poster?.ai_wish_text || '');
+  };
+
+  const handleGenerateWish = async () => {
+    if (!wishModalGuest) return;
+    setWishBusy(true);
+    try {
+      const res = await api.post('/api/birthdays/generate-wish', {
+        guest_id: wishModalGuest.id,
+        name_english: wishModalGuest.name_english,
+        name_gujarati: wishModalGuest.name_gujarati,
+        role_gujarati: wishModalGuest.role_gujarati || 'સુપ્રસિદ્ધ કલાકાર',
+      });
+      setWishText(res.wish_text || '');
+      toast.success(
+        res.source === 'gemini_grounded'
+          ? 'Generated with Gemini + Google Search grounding!'
+          : 'Generated respectful Gujarati blessing (fallback).'
+      );
+    } catch (err) {
+      toast.error(err.message || 'Could not generate AI wish.');
+    } finally {
+      setWishBusy(false);
+    }
+  };
+
+  const handleRenderAndSend = async () => {
+    if (!wishModalGuest) return;
+    setRenderBusy(true);
+    try {
+      const res = await api.post(`/api/birthdays/${wishModalGuest.id}/render`, {
+        ai_wish_text: wishText,
+        send_telegram: true,
+      });
+      toast.success(
+        res.telegram_sent
+          ? 'Birthday poster rendered, overwritten & sent to Telegram!'
+          : 'Birthday poster rendered & saved to Cloudinary!'
+      );
+      setWishModalGuest(null);
+      loadBirthdays();
+    } catch (err) {
+      toast.error(err.message || 'Render failed.');
+    } finally {
+      setRenderBusy(false);
+    }
+  };
+
+  const list = tab === 'today' ? data.today : tab === 'upcoming' ? data.upcoming : data.all;
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="font-display text-2xl font-extrabold text-gold-200 flex items-center gap-2">
+          <Cake className="w-6 h-6" /> Birthday Tracker &amp; AI Gujarati Wishes
+        </h1>
+        <p className="text-sm text-amber-100/70">
+          Automatic 9:00 AM IST cron prepares tomorrow&apos;s poster with Gemini Google Search grounding.
+        </p>
+      </div>
+
+      {/* Alert Banners for Today & Tomorrow */}
+      {(data.today?.length > 0 || data.tomorrow?.length > 0) && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {data.today?.length > 0 && (
+            <div className="glass-card p-4 border-pink-400/40 bg-pink-500/10">
+              <p className="text-xs font-bold uppercase tracking-wider text-pink-300">🎂 Today&apos;s Birthdays</p>
+              <p className="text-sm text-amber-50 font-semibold mt-1">
+                {data.today.map((g) => g.name_gujarati).join(', ')}
+              </p>
+            </div>
+          )}
+          {data.tomorrow?.length > 0 && (
+            <div className="glass-card p-4 border-gold-400/40 bg-gold-500/10">
+              <p className="text-xs font-bold uppercase tracking-wider text-gold-300">⏳ Tomorrow&apos;s Birthdays</p>
+              <p className="text-sm text-amber-50 font-semibold mt-1">
+                {data.tomorrow.map((g) => g.name_gujarati).join(', ')}
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Tabs */}
+      <div className="inline-flex p-1 rounded-xl bg-black/35 border border-gold-400/15 gap-1">
+        {[
+          ['today', `Today (${data.today?.length || 0})`],
+          ['upcoming', `Upcoming 30 Days (${data.upcoming?.length || 0})`],
+          ['all', `Past / All Guests (${data.all?.length || 0})`],
+        ].map(([key, label]) => (
+          <button
+            key={key}
+            onClick={() => setTab(key)}
+            className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-all ${
+              tab === key ? 'bg-gold-400 text-maroon-950 shadow' : 'text-amber-100/75 hover:text-gold-200'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {loading ? (
+        <div className="py-12 text-center text-amber-100/60">Loading birthdays...</div>
+      ) : list?.length === 0 ? (
+        <div className="glass-card p-10 text-center text-amber-100/65">
+          No guests in this birthday view yet.
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {list.map((g) => {
+            const poster = g.current_year_poster;
+            const badge =
+              g.days_until_birthday === 0
+                ? 'TODAY'
+                : g.days_until_birthday === 1
+                ? 'TOMORROW'
+                : g.days_until_birthday !== null
+                ? `In ${g.days_until_birthday}d`
+                : 'No DOB';
+
+            return (
+              <div key={g.id} className="glass-panel p-4 flex flex-col gap-3">
+                <div className="flex items-center gap-3.5">
+                  {g.photo_url ? (
+                    <img
+                      src={g.photo_url}
+                      alt={g.name_english}
+                      className="w-16 h-16 rounded-2xl object-cover border-2 border-gold-400/40 shrink-0"
+                    />
+                  ) : (
+                    <div className="w-16 h-16 rounded-2xl bg-gold-400/15 border border-gold-400/30 flex items-center justify-center text-gold-300 text-xl font-bold shrink-0">
+                      {(g.name_english || 'G')[0]}
+                    </div>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="font-bold text-amber-50 truncate">{g.name_gujarati}</p>
+                      <span
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${
+                          g.days_until_birthday === 0
+                            ? 'bg-pink-500/25 text-pink-200 border border-pink-400/40'
+                            : g.days_until_birthday === 1
+                            ? 'bg-gold-400/25 text-gold-200 border border-gold-400/40'
+                            : 'bg-white/10 text-amber-100/70'
+                        }`}
+                      >
+                        {badge}
+                      </span>
+                    </div>
+                    <p className="text-xs text-amber-100/65 truncate">{g.name_english}</p>
+                    <p className="text-xs text-gold-300/80 mt-0.5">
+                      {g.dob ? formatDateGujarati(g.dob) : 'DOB missing'}
+                    </p>
+                  </div>
+                </div>
+
+                {poster?.poster_url && (
+                  <a
+                    href={poster.poster_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-xs text-emerald-300 hover:underline"
+                  >
+                    ✓ {data.year} Birthday Poster Ready (View PNG)
+                  </a>
+                )}
+
+                <div className="flex gap-2 pt-2 border-t border-gold-400/10">
+                  <button onClick={() => openWishModal(g)} className="btn-gold text-xs py-1.5 flex-1">
+                    <Sparkles className="w-3.5 h-3.5" /> AI Wish
+                  </button>
+                  <Link to={`/birthdays/${g.id}/edit`} className="btn-outline text-xs py-1.5 flex-1">
+                    <Edit3 className="w-3.5 h-3.5" /> Editor
+                  </Link>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      <Modal
+        open={Boolean(wishModalGuest)}
+        title={`AI Birthday Wish — ${wishModalGuest?.name_gujarati || ''}`}
+        onClose={() => setWishModalGuest(null)}
+      >
+        <div className="space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs text-amber-100/75">
+              Uses Gemini with Google Search grounding on <strong>{wishModalGuest?.name_english}</strong>.
+            </p>
+            <button onClick={handleGenerateWish} disabled={wishBusy} className="btn-outline text-xs py-1.5">
+              <RefreshCw className={`w-3.5 h-3.5 ${wishBusy ? 'animate-spin' : ''}`} />
+              {wishBusy ? 'Researching...' : wishText ? 'Regenerate' : 'Generate AI Wish'}
+            </button>
+          </div>
+
+          <div>
+            <label className="label-text">Editable Gujarati Birthday Blessing</label>
+            <textarea
+              rows={5}
+              value={wishText}
+              onChange={(e) => setWishText(e.target.value)}
+              placeholder="Click 'Generate AI Wish' or write a custom Gujarati blessing..."
+              className="input-field text-sm leading-relaxed"
+            />
+          </div>
+
+          <div className="flex flex-wrap justify-end gap-2">
+            <Link
+              to={`/birthdays/${wishModalGuest?.id}/edit`}
+              className="btn-outline text-xs"
+            >
+              <Edit3 className="w-3.5 h-3.5" /> Open in Editor
+            </Link>
+            <button
+              onClick={handleRenderAndSend}
+              disabled={renderBusy || !wishText.trim()}
+              className="btn-gold text-xs"
+            >
+              <Send className="w-3.5 h-3.5" />
+              {renderBusy ? 'Rendering & Sending...' : 'Render, Save & Send Telegram'}
+            </button>
+          </div>
+        </div>
+      </Modal>
+    </div>
+  );
+}
