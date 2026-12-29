@@ -19,27 +19,33 @@ async def send_poster_notification(
 ) -> bool:
     """Send ready HD 1080x1920 PNG + 'Edit in DCR Studio' button to admin chat / private alerts group."""
     settings = get_settings()
-    api_url = f"https://api.telegram.org/bot{settings.telegram_bot_token}/sendPhoto"
+    token = settings.telegram_bot_token.strip().strip('"').strip("'")
+    chat_id = settings.telegram_admin_chat_id.strip().strip('"').strip("'")
+    api_url = f"https://api.telegram.org/bot{token}/sendPhoto"
 
-    reply_markup = json.dumps(
-        {
-            "inline_keyboard": [
-                [{"text": "✏️ Edit in DCR Studio", "url": edit_url}],
-            ]
-        }
-    )
-
-    data = {
-        "chat_id": settings.telegram_admin_chat_id,
+    data: dict[str, str] = {
+        "chat_id": chat_id,
         "caption": caption[:1020],
-        "reply_markup": reply_markup,
     }
+
+    # Telegram rejects inline keyboard button URLs that are not valid https:// URLs (e.g. localhost)
+    if edit_url and edit_url.startswith("https://"):
+        data["reply_markup"] = json.dumps(
+            {
+                "inline_keyboard": [
+                    [{"text": "✏️ Edit in DCR Studio", "url": edit_url}],
+                ]
+            }
+        )
+    elif edit_url:
+        data["caption"] = f"{caption}\n\n🔗 Edit: {edit_url}"[:1020]
+
     files = {
         "photo": (filename, png_bytes, "image/png"),
     }
 
     try:
-        async with httpx.AsyncClient(timeout=25.0) as client:
+        async with httpx.AsyncClient(timeout=30.0) as client:
             resp = await client.post(api_url, data=data, files=files)
             if resp.status_code != 200:
                 logger.warning("Telegram sendPhoto failed (%s): %s", resp.status_code, resp.text)

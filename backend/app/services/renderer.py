@@ -9,10 +9,25 @@ from typing import Any
 
 from playwright.async_api import async_playwright
 
+from app.config import get_settings
+
 logger = logging.getLogger(__name__)
 
 CANVAS_WIDTH = 1080
 CANVAS_HEIGHT = 1920
+
+
+def _resolve_asset_url(url: str | None, fallback_path: str = "") -> str:
+    """Resolve relative /assets/... paths against FRONTEND_URL so Playwright always loads images."""
+    raw = str(url or "").strip() or fallback_path
+    if not raw:
+        return ""
+    if raw.startswith("http://") or raw.startswith("https://") or raw.startswith("data:"):
+        return raw
+    if raw.startswith("/"):
+        frontend_url = get_settings().frontend_url.rstrip("/")
+        return f"{frontend_url}{raw}"
+    return raw
 
 
 def _escape(val: Any) -> str:
@@ -91,7 +106,7 @@ def _render_layer_html(layer: dict[str, Any], idx: int) -> str:
         """
 
     if ltype == "image":
-        src = str(layer.get("src", "") or "").strip()
+        src = _resolve_asset_url(layer.get("src", ""))
         height_val = float(h) if h is not None else w
         radius = float(layer.get("cornerRadius", 0))
         stroke = _escape(layer.get("stroke", "#FFF8E1"))
@@ -149,8 +164,8 @@ def build_poster_html(
     accent = _escape(theme.get("accent_color", "#F5C451"))
     bg_css = _build_background_css(theme)
 
-    logo_url = str(assets.get("logo_url", "") or "").strip()
-    murti_url = str(assets.get("murti_url", "") or "").strip()
+    logo_url = _resolve_asset_url(assets.get("logo_url"), "/assets/dcr-logo.png")
+    murti_url = _resolve_asset_url(assets.get("murti_url"), "/assets/murti-2026.png")
     title = _escape(assets.get("title", "ડબગરવાડ ચા રાજા"))
     subtitle = _escape(assets.get("subtitle", "શ્રી ડબગર યુવક મિત્ર મંડળ સાર્વજનિક ગણેશમહોત્સવ"))
     city = _escape(assets.get("city", "અમદાવાદ"))

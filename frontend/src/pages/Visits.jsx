@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { CalendarHeart, Edit2, Edit3, ExternalLink, Plus, RotateCcw, Search, Send, Trash2 } from 'lucide-react';
+import { CalendarHeart, Download, Edit2, Edit3, ExternalLink, Plus, RotateCcw, Search, Send, Trash2 } from 'lucide-react';
 import { api } from '../lib/api';
-import { optimizeCloudinaryUrl } from '../lib/cloudinary';
+import { getCloudinaryDownloadUrl, optimizeCloudinaryUrl } from '../lib/cloudinary';
 import { AARTI_SLOTS, formatDateGujarati, formatTimeGujarati } from '../lib/gujarati';
 import { usePersistedState } from '../lib/usePersistedState';
 import Modal from '../components/Modal';
@@ -132,11 +132,11 @@ export default function Visits() {
 
       const created = await api.post('/api/visits', form);
       if (form.auto_generate_and_send) {
-        toast.success(
-          created.telegram_sent
-            ? 'HD 1080×1920 poster rendered, saved & sent to Telegram!'
-            : 'HD poster rendered & saved to Cloudinary!'
-        );
+        if (created.telegram_sent) {
+          toast.success('HD 1080×1920 poster rendered, saved & sent to Telegram!');
+        } else {
+          toast.error('Poster saved to Cloudinary, but Telegram delivery failed. Check bot token & chat ID in Render.');
+        }
       } else {
         toast.success('Visit created! Open in Editor to customize.');
       }
@@ -154,7 +154,11 @@ export default function Visits() {
     setRenderingId(visit.id);
     try {
       const res = await api.post(`/api/visits/${visit.id}/render`, { send_telegram: true });
-      toast.success(res.telegram_sent ? 'Rendered & sent to Telegram!' : 'Rendered & overwritten in Cloudinary!');
+      if (res.telegram_sent) {
+        toast.success('Rendered & sent to Telegram!');
+      } else {
+        toast.error('Poster saved to Cloudinary, but Telegram delivery failed. Check TELEGRAM_BOT_TOKEN & TELEGRAM_ADMIN_CHAT_ID.');
+      }
       loadData();
     } catch (err) {
       toast.error(err.message || 'Render failed.');
@@ -243,15 +247,25 @@ export default function Visits() {
 
                 <div className="flex flex-wrap gap-2 pt-2 border-t border-gold-400/10">
                   {v.generated_poster_url && (
-                    <a
-                      href={v.generated_poster_url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="btn-outline text-xs py-1.5 px-2.5"
-                      title="Open Poster"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" /> Poster
-                    </a>
+                    <>
+                      <a
+                        href={v.generated_poster_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="btn-outline text-xs py-1.5 px-2.5"
+                        title="Open Poster"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" /> Poster
+                      </a>
+                      <a
+                        href={getCloudinaryDownloadUrl(v.generated_poster_url)}
+                        download={`visit_${v.id}_${v.festival_year}.png`}
+                        className="btn-outline text-xs py-1.5 px-2.5"
+                        title="Download HD PNG"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                      </a>
+                    </>
                   )}
                   <Link to={`/visits/${v.id}/edit`} className="btn-outline text-xs py-1.5 flex-1">
                     <Edit3 className="w-3.5 h-3.5" /> Edit Poster
