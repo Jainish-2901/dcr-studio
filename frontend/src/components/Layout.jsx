@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import PushPromptModal from './PushPromptModal';
+import Footer from './Footer';
 
 const NAV_ITEMS = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
@@ -122,6 +123,7 @@ export default function Layout() {
         <main className="flex-1 w-full max-w-7xl mx-auto px-4 py-5 md:px-8 md:py-7 animate-fade-in">
           <Outlet />
         </main>
+        <Footer />
       </div>
 
       <PushPromptModal />

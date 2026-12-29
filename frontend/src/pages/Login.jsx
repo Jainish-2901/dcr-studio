@@ -179,6 +179,17 @@ export default function Login() {
         <p className="text-center text-[11px] text-amber-100/50 mt-5">
           Private admin portal • Invite-only access
         </p>
+        <p className="text-center text-[11px] text-amber-100/65 mt-2">
+          Built with <span className="text-rose-400">♥</span> by{' '}
+          <a
+            href="https://jainishdabgar.vercel.app/"
+            target="_blank"
+            rel="noreferrer"
+            className="text-gold-300 font-semibold hover:underline"
+          >
+            Jainish Dabgar
+          </a>
+        </p>
       </div>
 
       <Modal open={forgotOpen} title="Reset Your Password" onClose={() => setForgotOpen(false)}>
