@@ -44,6 +44,8 @@ class Settings:
     frontend_url: str
     vapid_subject: str
     environment: str
+    gmail_user: str
+    gmail_app_password: str
 
 
 def _validate_and_load() -> Settings:
@@ -72,6 +74,8 @@ def _validate_and_load() -> Settings:
         frontend_url=frontend_url,
         vapid_subject=os.getenv("VAPID_SUBJECT", f"mailto:admin@dabgarwadcharaja.in").strip(),
         environment=os.getenv("ENVIRONMENT", "development").strip().lower(),
+        gmail_user=os.getenv("GMAIL_USER", "").strip().strip('"').strip("'"),
+        gmail_app_password=os.getenv("GMAIL_APP_PASSWORD", "").strip().strip('"').strip("'").replace(" ", ""),
     )
 
 

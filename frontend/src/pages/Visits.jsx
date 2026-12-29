@@ -113,8 +113,19 @@ export default function Visits() {
     return base;
   }, [visits, selectedYear, sortOrder]);
 
+  const getSortedForExport = () => {
+    const list = [...filteredVisits];
+    list.sort((a, b) => {
+      const dateA = `${a.visit_date || ''} ${a.visit_time || ''}`;
+      const dateB = `${b.visit_date || ''} ${b.visit_time || ''}`;
+      return dateA.localeCompare(dateB); // Always Old -> New for reports
+    });
+    return list;
+  };
+
   const handleExportExcel = () => {
-    if (!filteredVisits.length) {
+    const exportList = getSortedForExport();
+    if (!exportList.length) {
       toast.error('No visits to export.');
       return;
     }
@@ -127,19 +138,17 @@ export default function Visits() {
       'Guest Name (Gujarati)',
       'Guest Name (English)',
       'Role (Gujarati)',
-      'Poster Status',
     ];
     const escapeCsv = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
-    const rows = filteredVisits.map((v, i) => [
+    const rows = exportList.map((v, i) => [
       i + 1,
       v.festival_year || '',
-      v.visit_date || '',
-      v.visit_time || '',
+      formatDateGujarati(v.visit_date),
+      formatTimeGujarati(v.visit_time),
       v.aarti_slot || '',
       v.guests?.name_gujarati || '',
       v.guests?.name_english || '',
       v.guests?.role_gujarati || '',
-      v.generated_poster_url ? 'Ready' : 'Draft',
     ]);
     // UTF-8 BOM ensures Excel opens Gujarati script cleanly without garbled text
     const csv = '\uFEFF' + [headers, ...rows].map((r) => r.map(escapeCsv).join(',')).join('\r\n');
@@ -150,11 +159,12 @@ export default function Visits() {
     link.download = `dcr-visits-${selectedYear}.csv`;
     link.click();
     URL.revokeObjectURL(url);
-    toast.success('Exported visit list for Excel (CSV)!');
+    toast.success('Exported visit list (Old → New) for Excel!');
   };
 
   const handleExportPdf = () => {
-    if (!filteredVisits.length) {
+    const exportList = getSortedForExport();
+    if (!exportList.length) {
       toast.error('No visits to export.');
       return;
     }
@@ -163,17 +173,17 @@ export default function Visits() {
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;');
-    const rowsHtml = filteredVisits
+    const logoUrl = `${window.location.origin}/assets/dcr-logo.png`;
+    const rowsHtml = exportList
       .map(
         (v, i) => `
         <tr>
-          <td>${i + 1}</td>
-          <td>${esc(formatDateGujarati(v.visit_date))}</td>
-          <td>${esc(formatTimeGujarati(v.visit_time))}</td>
+          <td style="text-align:center;">${i + 1}</td>
+          <td style="white-space:nowrap;">${esc(formatDateGujarati(v.visit_date))}</td>
+          <td style="white-space:nowrap;">${esc(formatTimeGujarati(v.visit_time))}</td>
           <td>${esc(v.aarti_slot)}</td>
-          <td><strong>${esc(v.guests?.name_gujarati || '')}</strong><br/><span style="color:#666;font-size:11px;">${esc(v.guests?.name_english || '')}</span></td>
+          <td><strong>${esc(v.guests?.name_gujarati || '')}</strong><br/><span style="color:#555;font-size:10px;">${esc(v.guests?.name_english || '')}</span></td>
           <td>${esc(v.guests?.role_gujarati || '')}</td>
-          <td>${v.generated_poster_url ? 'Ready' : 'Draft'}</td>
         </tr>`
       )
       .join('');
@@ -185,23 +195,49 @@ export default function Visits() {
   <title>DCR Studio — Visit List (${esc(selectedYear)})</title>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Gujarati:wght@400;600;700&display=swap" rel="stylesheet" />
   <style>
-    body { font-family: 'Noto Sans Gujarati', sans-serif; padding: 24px; color: #1f0a0d; }
-    h1 { margin: 0; color: #5c101c; font-size: 22px; }
-    p { margin: 4px 0 18px; color: #555; font-size: 13px; }
-    table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    th, td { border: 1px solid #d4b886; padding: 8px 10px; text-align: left; vertical-align: top; }
-    th { background: #3b0912; color: #ffe08a; font-weight: 700; }
-    tr:nth-child(even) { background: #faf4ea; }
-    @media print { button { display: none; } }
+    @page { size: A4 portrait; margin: 12mm; }
+    * { box-sizing: border-box; }
+    body { font-family: 'Noto Sans Gujarati', sans-serif; margin: 0; padding: 12px; color: #1f0a0d; background: #fff; }
+    .header { display: flex; align-items: center; gap: 14px; border-bottom: 2px solid #5c101c; padding-bottom: 10px; margin-bottom: 14px; }
+    .logo { width: 58px; height: 58px; object-fit: contain; }
+    .title-wrap h1 { margin: 0; color: #5c101c; font-size: 19px; line-height: 1.25; }
+    .title-wrap p { margin: 3px 0 0; color: #555; font-size: 11px; }
+    .print-btn { margin-left: auto; padding: 7px 14px; background: #3b0912; color: #ffe08a; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; font-size: 12px; }
+    table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 11.5px; }
+    th, td { border: 1px solid #c9ad7c; padding: 6px 8px; text-align: left; vertical-align: middle; word-wrap: break-word; }
+    th { background: #3b0912; color: #ffe08a; font-weight: 700; font-size: 11px; }
+    tr:nth-child(even) { background: #faf5ec; }
+    tr { page-break-inside: avoid; }
+    @media print { .print-btn { display: none; } body { padding: 0; } }
   </style>
 </head>
 <body>
-  <button onclick="window.print()" style="float:right;padding:8px 14px;background:#3b0912;color:#ffe08a;border:none;border-radius:8px;cursor:pointer;font-weight:bold;">Print / Save PDF</button>
-  <h1>ડબગરવાડ ચા રાજા — અતિથિ વિશેષ યાદી (${esc(selectedYear === 'all' ? 'All Years' : selectedYear)})</h1>
-  <p>Total Visits: ${filteredVisits.length} • Sorted by Date (${sortOrder === 'asc' ? 'Oldest First' : 'Newest First'}) • Generated by DCR Studio</p>
+  <div class="header">
+    <img src="${logoUrl}" class="logo" alt="DCR Logo" />
+    <div class="title-wrap">
+      <h1>ડબગરવાડ ચા રાજા — અતિથિ વિશેષ યાદી (${esc(selectedYear === 'all' ? 'All Years' : selectedYear)})</h1>
+      <p>શ્રી ડબગર યુવક મિત્ર મંડળ સાર્વજનિક ગણેશમહોત્સવ, અમદાવાદ • કુલ અતિથિ: ${exportList.length} • Date: Old → New</p>
+    </div>
+    <button class="print-btn" onclick="window.print()">Print / Save PDF</button>
+  </div>
   <table>
+    <colgroup>
+      <col style="width: 7%;" />
+      <col style="width: 15%;" />
+      <col style="width: 16%;" />
+      <col style="width: 16%;" />
+      <col style="width: 28%;" />
+      <col style="width: 18%;" />
+    </colgroup>
     <thead>
-      <tr><th>#</th><th>Date</th><th>Time</th><th>Aarti</th><th>Guest Name</th><th>Role</th><th>Status</th></tr>
+      <tr>
+        <th style="text-align:center;">#</th>
+        <th>તારીખ</th>
+        <th>સમય</th>
+        <th>આરતી</th>
+        <th>અતિથિ નામ</th>
+        <th>પરિચય</th>
+      </tr>
     </thead>
     <tbody>${rowsHtml}</tbody>
   </table>
@@ -272,7 +308,7 @@ export default function Visits() {
         if (created.telegram_sent) {
           toast.success('HD 1080×1920 poster rendered, saved & sent to Telegram!');
         } else {
-          toast.error('Poster saved to Cloudinary, but Telegram delivery failed. Check bot token & chat ID in Render.');
+          toast.error('Poster saved, but notification delivery failed.');
         }
       } else {
         toast.success('Visit created! Open in Editor to customize.');
@@ -294,7 +330,7 @@ export default function Visits() {
       if (res.telegram_sent) {
         toast.success('Rendered & sent to Telegram!');
       } else {
-        toast.error('Poster saved to Cloudinary, but Telegram delivery failed. Check TELEGRAM_BOT_TOKEN & TELEGRAM_ADMIN_CHAT_ID.');
+        toast.error('Poster saved, but notification delivery failed.');
       }
       loadData();
     } catch (err) {
@@ -334,7 +370,7 @@ export default function Visits() {
             <CalendarHeart className="w-6 h-6" /> Event Visit Stories (અતિથિ વિશેષ)
           </h1>
           <p className="text-sm text-amber-100/70">
-            Auto-converts date/time to Gujarati numerals, renders via Playwright, and sends to Telegram.
+            Auto-converts date/time to Gujarati numerals and generates ready-to-share HD posters.
           </p>
         </div>
         <button onClick={openCreateModal} className="btn-gold">

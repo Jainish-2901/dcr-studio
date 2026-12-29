@@ -25,9 +25,18 @@ export default function VisitEditor() {
     if (!visit?.guest_id) return;
     setRefreshing(true);
     try {
-      const latestGuest = await api.get(`/api/guests/${visit.guest_id}`, { skipCache: true });
-      const rawUrl = latestGuest.photo_url ? latestGuest.photo_url.split('?')[0] : '';
-      const freshPhoto = rawUrl ? `${rawUrl}?t=${Date.now()}` : '';
+      const [latestGuest, allTpls] = await Promise.all([
+        api.get(`/api/guests/${visit.guest_id}`, { skipCache: true }),
+        api.get('/api/templates', { skipCache: true }),
+      ]);
+      const ts = Date.now();
+      const bust = (u) => {
+        if (!u) return '';
+        const clean = String(u).split('?')[0];
+        return clean.startsWith('http') ? `${clean}?t=${ts}` : clean;
+      };
+
+      const freshPhoto = bust(latestGuest.photo_url);
       setVisit((prev) => ({ ...prev, guests: latestGuest }));
       setLayers((prev) =>
         prev.map((l) => {
@@ -37,9 +46,27 @@ export default function VisitEditor() {
           return l;
         })
       );
-      toast.success('Fetched latest photo & guest info from DB!');
+
+      const evTpls = (allTpls || []).filter((t) => t.type === 'event');
+      const latestTpl = evTpls.find((t) => t.is_default) || evTpls[0] || null;
+      if (latestTpl) {
+        setTemplate(latestTpl);
+        const tplAssets = latestTpl.assets_json || {};
+        setCustomAssets((prev) => ({
+          ...(prev || tplAssets),
+          logo_url: bust(tplAssets.logo_url) || '/assets/dcr-logo.png',
+          murti_url: bust(tplAssets.murti_url) || '/assets/murti-2026.png',
+          title: tplAssets.title ?? (prev?.title || DEFAULT_ASSETS.title),
+          subtitle: tplAssets.subtitle ?? (prev?.subtitle || DEFAULT_ASSETS.subtitle),
+          city: tplAssets.city ?? (prev?.city || DEFAULT_ASSETS.city),
+          festival_year: tplAssets.festival_year ?? (prev?.festival_year || DEFAULT_ASSETS.festival_year),
+          year_count: tplAssets.year_count ?? (prev?.year_count || DEFAULT_ASSETS.year_count),
+        }));
+      }
+
+      toast.success('Synced latest Guest photo, Logo & Ganpati Murti from DB!');
     } catch (err) {
-      toast.error(err.message || 'Could not re-fetch guest data.');
+      toast.error(err.message || 'Could not sync latest media.');
     } finally {
       setRefreshing(false);
     }
@@ -87,7 +114,7 @@ export default function VisitEditor() {
     setSaving(true);
     try {
       await api.put(`/api/visits/${id}`, { custom_layers_json: layers });
-      toast.success('Layout saved to Supabase!');
+      toast.success('Layout saved!');
     } catch (err) {
       toast.error(err.message || 'Failed to save layout.');
     } finally {
@@ -108,8 +135,8 @@ export default function VisitEditor() {
       setVisit((prev) => ({ ...prev, generated_poster_url: res.poster_url }));
       toast.success(
         res.telegram_sent
-          ? 'HD PNG overwritten in Cloudinary & sent to Telegram!'
-          : 'HD PNG overwritten in Cloudinary!'
+          ? 'HD PNG saved & sent!'
+          : 'HD PNG saved!'
       );
     } catch (err) {
       toast.error(err.message || 'Render failed.');
@@ -145,7 +172,7 @@ export default function VisitEditor() {
             className="btn-outline text-xs"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-            {refreshing ? 'Fetching...' : 'Re-fetch Latest Pic'}
+            {refreshing ? 'Syncing...' : 'Sync Latest Media'}
           </button>
           {visit.generated_poster_url && (
             <a
@@ -154,7 +181,7 @@ export default function VisitEditor() {
               rel="noreferrer"
               className="btn-outline text-xs"
             >
-              View Latest Cloudinary PNG
+              View Latest HD PNG
             </a>
           )}
         </div>

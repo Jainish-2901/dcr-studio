@@ -39,7 +39,9 @@ export default function YearPicker({ value, onChange, allowAll = true }) {
       </button>
 
       {open && (
-        <div className="absolute right-0 mt-2 w-64 glass-card p-3 border-gold-400/35 z-40 shadow-2xl shadow-black/70">
+        <>
+          <div className="fixed inset-0 z-30 sm:hidden bg-black/40" onClick={() => setOpen(false)} />
+          <div className="fixed left-4 right-4 bottom-24 sm:bottom-auto sm:left-auto sm:right-0 sm:absolute sm:mt-2 sm:w-64 glass-card p-3.5 border-gold-400/35 z-40 shadow-2xl shadow-black/70">
           {/* Decade Header */}
           <div className="flex items-center justify-between mb-2.5 px-1">
             <button
@@ -115,7 +117,8 @@ export default function YearPicker({ value, onChange, allowAll = true }) {
               </button>
             )}
           </div>
-        </div>
+          </div>
+        </>
       )}
     </div>
   );

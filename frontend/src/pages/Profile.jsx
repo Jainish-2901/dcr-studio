@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Bell, Camera, Eye, EyeOff, Lock, Save, UserCircle } from 'lucide-react';
+import { Bell, Camera, Eye, EyeOff, Lock, Mail, Save, UserCircle } from 'lucide-react';
 import { api } from '../lib/api';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
@@ -16,8 +16,15 @@ export default function Profile() {
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
 
+  const [newEmail, setNewEmail] = useState('');
+  const [emailPassword, setEmailPassword] = useState('');
+  const [showEmailPw, setShowEmailPw] = useState(false);
+  const [updatingEmail, setUpdatingEmail] = useState(false);
+
+  const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showCurrentPw, setShowCurrentPw] = useState(false);
   const [showNewPw, setShowNewPw] = useState(false);
   const [showConfirmPw, setShowConfirmPw] = useState(false);
   const [changingPw, setChangingPw] = useState(false);
@@ -64,7 +71,7 @@ export default function Profile() {
       const res = await api.post('/api/profile/avatar', fd);
       if (res.profile) setProfile(res.profile);
       else await refreshProfile();
-      toast.success('Avatar uploaded to Cloudinary!');
+      toast.success('Avatar updated!');
     } catch (err) {
       toast.error(err.message || 'Avatar upload failed.');
     } finally {
@@ -72,20 +79,62 @@ export default function Profile() {
     }
   };
 
+  const handleUpdateEmail = async (e) => {
+    e.preventDefault();
+    const cleaned = newEmail.trim().toLowerCase();
+    if (!cleaned || !cleaned.includes('@')) {
+      toast.error('Please enter a valid email address.');
+      return;
+    }
+    if (!emailPassword) {
+      toast.error('Please enter your current password to confirm.');
+      return;
+    }
+    setUpdatingEmail(true);
+    try {
+      const res = await api.put('/api/profile/email', {
+        new_email: cleaned,
+        current_password: emailPassword,
+      });
+      await supabase.auth.refreshSession();
+      setNewEmail('');
+      setEmailPassword('');
+      toast.success(`Email updated to ${res.email}!`);
+    } catch (err) {
+      toast.error(err.message || 'Could not update email.');
+    } finally {
+      setUpdatingEmail(false);
+    }
+  };
+
   const handleChangePassword = async (e) => {
     e.preventDefault();
+    if (!currentPassword) {
+      toast.error('Please enter your current password.');
+      return;
+    }
     if (newPassword.length < 6) {
-      toast.error('Password must be at least 6 characters.');
+      toast.error('New password must be at least 6 characters.');
       return;
     }
     if (newPassword !== confirmPassword) {
-      toast.error('Passwords do not match.');
+      toast.error('New passwords do not match.');
       return;
     }
     setChangingPw(true);
     try {
+      // Verify current password first before allowing password change
+      const { error: verifyErr } = await supabase.auth.signInWithPassword({
+        email: user?.email,
+        password: currentPassword,
+      });
+      if (verifyErr) {
+        throw new Error('Current password is incorrect.');
+      }
+
       const { error } = await supabase.auth.updateUser({ password: newPassword });
       if (error) throw error;
+      setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
       toast.success('Password changed successfully!');
@@ -211,12 +260,83 @@ export default function Profile() {
         </button>
       </div>
 
+      {/* Update Login Email */}
+      <div className="glass-card p-6">
+        <h2 className="font-display font-bold text-gold-200 flex items-center gap-2">
+          <Mail className="w-4 h-4" /> Login Email Address
+        </h2>
+        <p className="text-xs text-amber-100/70 mt-1 mb-4">
+          Current Email: <span className="font-semibold text-gold-200">{user?.email || '—'}</span>
+        </p>
+        <form onSubmit={handleUpdateEmail} className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label className="label-text">New Email Address</label>
+            <input
+              type="email"
+              required
+              value={newEmail}
+              onChange={(e) => setNewEmail(e.target.value)}
+              className="input-field"
+              placeholder="name@gmail.com"
+            />
+          </div>
+          <div>
+            <label className="label-text">Current Password (to confirm)</label>
+            <div className="relative">
+              <input
+                type={showEmailPw ? 'text' : 'password'}
+                required
+                value={emailPassword}
+                onChange={(e) => setEmailPassword(e.target.value)}
+                className="input-field pr-11"
+                placeholder="Enter current password"
+              />
+              <button
+                type="button"
+                onClick={() => setShowEmailPw((prev) => !prev)}
+                aria-label={showEmailPw ? 'Hide password' : 'Show password'}
+                className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-lg text-gold-300/70 hover:text-gold-200 hover:bg-white/10 transition-colors"
+              >
+                {showEmailPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
+          </div>
+          <div className="md:col-span-2 flex justify-end">
+            <button type="submit" disabled={updatingEmail} className="btn-outline">
+              <Mail className="w-4 h-4" />
+              {updatingEmail ? 'Updating Email...' : 'Update Email'}
+            </button>
+          </div>
+        </form>
+      </div>
+
       {/* Change Password */}
       <div className="glass-card p-6">
         <h2 className="font-display font-bold text-gold-200 flex items-center gap-2 mb-4">
           <Lock className="w-4 h-4" /> Change Password
         </h2>
-        <form onSubmit={handleChangePassword} className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <form onSubmit={handleChangePassword} className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div>
+            <label className="label-text">Current Password</label>
+            <div className="relative">
+              <input
+                type={showCurrentPw ? 'text' : 'password'}
+                required
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                className="input-field pr-11"
+                placeholder="Enter current password"
+              />
+              <button
+                type="button"
+                onClick={() => setShowCurrentPw((prev) => !prev)}
+                aria-label={showCurrentPw ? 'Hide current password' : 'Show current password'}
+                className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-lg text-gold-300/70 hover:text-gold-200 hover:bg-white/10 transition-colors"
+              >
+                {showCurrentPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
+          </div>
           <div>
             <label className="label-text">New Password</label>
             <div className="relative">
@@ -261,9 +381,9 @@ export default function Profile() {
               </button>
             </div>
           </div>
-          <div className="md:col-span-2 flex justify-end">
+          <div className="md:col-span-3 flex justify-end">
             <button type="submit" disabled={changingPw} className="btn-outline">
-              {changingPw ? 'Updating...' : 'Update Password'}
+              {changingPw ? 'Verifying & Updating...' : 'Update Password'}
             </button>
           </div>
         </form>

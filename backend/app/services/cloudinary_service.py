@@ -115,9 +115,9 @@ def upload_visit_poster(png_bytes: bytes, visit_id: str, year: int) -> str:
     )
 
 
-def upload_birthday_poster(png_bytes: bytes, guest_id: str, year: int) -> str:
-    """Upload/overwrite Birthday poster at fixed yearly public_id."""
-    public_id = f"dcr-studio/posters/{year}/birthdays/bday_{guest_id}_{year}"
+def upload_birthday_poster(png_bytes: bytes, guest_id: str, year: int | None = None) -> str:
+    """Upload/overwrite Birthday poster at a single reusable public_id (zero yearly duplicate waste)."""
+    public_id = f"dcr-studio/posters/birthdays/bday_{guest_id}"
     return _do_upload(
         png_bytes,
         public_id=public_id,

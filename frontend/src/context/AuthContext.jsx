@@ -43,6 +43,12 @@ export function AuthProvider({ children }) {
       if (!active) return;
       setSession(newSession);
       setUser(newSession?.user || null);
+      if (event === 'PASSWORD_RECOVERY') {
+        if (window.location.pathname !== '/reset-password') {
+          window.location.href = `/reset-password${window.location.search}${window.location.hash}`;
+        }
+        return;
+      }
       if (event === 'SIGNED_OUT') {
         setProfile(null);
         const path = window.location.pathname;
@@ -50,6 +56,14 @@ export function AuthProvider({ children }) {
           window.location.href = '/login';
         }
       } else if (newSession?.user && (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED')) {
+        // If user arrived with a recovery hash on "/" or "/login", send them to dedicated reset page
+        if (
+          window.location.hash.includes('type=recovery') &&
+          window.location.pathname !== '/reset-password'
+        ) {
+          window.location.href = `/reset-password${window.location.search}${window.location.hash}`;
+          return;
+        }
         refreshProfile();
       }
     });

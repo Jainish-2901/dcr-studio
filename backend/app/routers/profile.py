@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from typing import Any
-from fastapi import APIRouter, Depends, File, Request, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile, status
+from pydantic import BaseModel, Field
 
 from app.schemas import ProfileUpdate
 from app.security import limiter, verify_supabase_jwt
@@ -49,6 +50,60 @@ async def update_profile(
     }
     resp = sb.table("profiles").upsert(data).execute()
     return resp.data[0]
+
+
+class EmailUpdateRequest(BaseModel):
+    new_email: str = Field(..., min_length=3, max_length=200)
+    current_password: str = Field(..., min_length=1, max_length=200)
+
+
+@router.put("/email")
+@limiter.limit("5/15minute")
+async def update_email(
+    request: Request,
+    payload: EmailUpdateRequest,
+    user: dict[str, Any] = Depends(verify_supabase_jwt),
+) -> dict[str, Any]:
+    new_email = payload.new_email.strip().lower()
+    if "@" not in new_email or "." not in new_email.split("@")[-1]:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Please enter a valid email address.",
+        )
+
+    uid = user["sub"]
+    current_email = (user.get("email") or "").strip().lower()
+    if new_email == current_email:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="New email is the same as your current email.",
+        )
+
+    sb = get_supabase()
+    # Verify current password before changing the account email
+    try:
+        sb.auth.sign_in_with_password(
+            {"email": current_email, "password": payload.current_password}
+        )
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Current password is incorrect.",
+        )
+
+    try:
+        res = sb.auth.admin.update_user_by_id(
+            uid,
+            {"email": new_email, "email_confirm": True},
+        )
+        updated_email = getattr(getattr(res, "user", None), "email", new_email) or new_email
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Could not update email. It may already be in use.",
+        )
+
+    return {"updated": True, "email": updated_email}
 
 
 @router.post("/avatar")

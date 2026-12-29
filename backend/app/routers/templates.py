@@ -85,5 +85,25 @@ async def delete_template(
     user: dict[str, Any] = Depends(verify_supabase_jwt),
 ) -> dict[str, bool]:
     sb = get_supabase()
+    existing = sb.table("templates").select("*").eq("id", template_id).limit(1).execute()
+    if not existing.data:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Template not found.")
+    ttype = existing.data[0]["type"]
+    was_default = bool(existing.data[0].get("is_default"))
+
     sb.table("templates").delete().eq("id", template_id).execute()
+
+    # If the deleted template was default, promote the next newest template of the same type
+    if was_default:
+        remaining = (
+            sb.table("templates")
+            .select("id")
+            .eq("type", ttype)
+            .order("updated_at", desc=True)
+            .limit(1)
+            .execute()
+        )
+        if remaining.data:
+            sb.table("templates").update({"is_default": True}).eq("id", remaining.data[0]["id"]).execute()
+
     return {"deleted": True}

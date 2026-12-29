@@ -82,7 +82,7 @@ function SocialIconLink({ item }) {
 export default function Footer() {
   return (
     <footer className="mt-10 border-t border-gold-400/15 bg-[#1b0408]/80 backdrop-blur-md text-amber-100/80">
-      <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 md:px-8 py-5 flex flex-col md:flex-row items-center justify-between gap-4 text-center md:text-left">
+      <div className="w-full px-4 sm:px-6 lg:px-8 py-5 flex flex-col md:flex-row items-center justify-between gap-4 text-center md:text-left">
         <div className="flex flex-col items-center md:items-start gap-1">
           <div className="flex items-center gap-2 font-display font-bold text-gold-200 text-sm">
             <span className="w-2 h-2 rounded-full bg-gradient-to-r from-gold-300 to-amber-500" />

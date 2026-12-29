@@ -79,18 +79,26 @@ export default function Login() {
 
   const handleForgotPassword = async (e) => {
     e.preventDefault();
-    if (!forgotEmail.trim()) {
-      toast.error('Please enter your account email.');
+    const cleanEmail = forgotEmail.trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      toast.error('Please enter a valid registered email address.');
       return;
     }
     setForgotBusy(true);
     try {
-      await checkAuthRateLimit();
-      const { error } = await supabase.auth.resetPasswordForEmail(forgotEmail.trim(), {
-        redirectTo: `${window.location.origin}/reset-password`,
+      const res = await fetch(`${API_BASE}/api/auth/forgot-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: cleanEmail }),
       });
-      if (error) throw error;
-      toast.success('Password reset link sent! Check your inbox.');
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 429) {
+        throw new Error(data.detail || 'Too many reset requests. Please wait a few minutes.');
+      }
+      if (!res.ok) {
+        throw new Error(data.detail || 'Could not send reset email.');
+      }
+      toast.success('Password reset link sent to your registered email! Check inbox & spam.');
       setForgotOpen(false);
       setForgotEmail('');
     } catch (err) {

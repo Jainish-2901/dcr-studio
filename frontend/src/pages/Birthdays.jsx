@@ -12,7 +12,7 @@ import Pagination from '../components/Pagination';
 const PAGE_SIZE = 10;
 
 export default function Birthdays() {
-  const [data, setData] = useState({ today: [], tomorrow: [], upcoming: [], all: [], year: 2026 });
+  const [data, setData] = useState({ today: [], tomorrow: [], upcoming: [], past: [], all: [], year: 2026 });
   const [tab, setTab] = usePersistedState('dcr_birthdays_tab', 'upcoming');
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
@@ -105,7 +105,7 @@ export default function Birthdays() {
       if (res.telegram_sent) {
         toast.success('Birthday poster rendered, overwritten & sent to Telegram!');
       } else {
-        toast.error('Poster saved to Cloudinary, but Telegram delivery failed. Check TELEGRAM_BOT_TOKEN & TELEGRAM_ADMIN_CHAT_ID.');
+        toast.error('Poster saved, but notification delivery failed.');
       }
       setWishModalGuest(null);
       loadBirthdays();
@@ -138,7 +138,14 @@ export default function Birthdays() {
     }
   };
 
-  const list = (tab === 'today' ? data.today : tab === 'upcoming' ? data.upcoming : data.all) || [];
+  const list =
+    (tab === 'today'
+      ? data.today
+      : tab === 'upcoming'
+      ? data.upcoming
+      : tab === 'past'
+      ? data.past
+      : data.all) || [];
   const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
   const paginatedList = list.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
@@ -150,7 +157,7 @@ export default function Birthdays() {
           <Cake className="w-6 h-6" /> Birthday Tracker &amp; AI Gujarati Wishes
         </h1>
         <p className="text-sm text-amber-100/70">
-          Automatic 9:00 AM IST cron prepares tomorrow&apos;s poster with Gemini Google Search grounding.
+          Automatic 9:00 AM IST reminder prepares tomorrow&apos;s birthday poster with AI wishes.
         </p>
       </div>
 
@@ -181,7 +188,8 @@ export default function Birthdays() {
         {[
           ['today', `Today (${data.today?.length || 0})`],
           ['upcoming', `Upcoming 30 Days (${data.upcoming?.length || 0})`],
-          ['all', `Past / All Guests (${data.all?.length || 0})`],
+          ['past', `Past This Year (${data.past?.length || 0})`],
+          ['all', `All Guests (${data.all?.length || 0})`],
         ].map(([key, label]) => (
           <button
             key={key}
@@ -345,7 +353,7 @@ export default function Birthdays() {
         <div className="space-y-4">
           <div className="flex items-center justify-between gap-2">
             <p className="text-xs text-amber-100/75">
-              Uses Gemini with Google Search grounding on <strong>{wishModalGuest?.name_english}</strong>.
+              Uses smart AI search on <strong>{wishModalGuest?.name_english}</strong>.
             </p>
             <button onClick={handleGenerateWish} disabled={wishBusy} className="btn-outline text-xs py-1.5">
               <RefreshCw className={`w-3.5 h-3.5 ${wishBusy ? 'animate-spin' : ''}`} />
@@ -378,7 +386,7 @@ export default function Birthdays() {
               className="btn-gold text-xs"
             >
               <Send className="w-3.5 h-3.5" />
-              {renderBusy ? 'Rendering & Sending...' : 'Render, Save & Send Telegram'}
+              {renderBusy ? 'Generating & Sending...' : 'Generate, Save & Send'}
             </button>
           </div>
         </div>

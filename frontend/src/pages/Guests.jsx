@@ -221,7 +221,7 @@ export default function Guests() {
             <Users className="w-6 h-6" /> Celebrity Guest Master Archive
           </h1>
           <p className="text-sm text-amber-100/70">
-            Store both Gujarati &amp; English names so Gemini Search grounding finds accurate songs/movies.
+            Store both Gujarati &amp; English names for accurate AI birthday wishes.
           </p>
         </div>
         <button onClick={openCreate} className="btn-gold">
@@ -371,7 +371,7 @@ export default function Guests() {
             <div className="flex-1 text-center sm:text-left space-y-2">
               <p className="text-sm font-semibold text-amber-50">Guest Portrait Photo</p>
               <p className="text-[11px] text-amber-100/60">
-                JPEG, PNG, or WebP (max 5 MB). Saved securely in Cloudinary.
+                JPEG, PNG, or WebP (max 5 MB). Saved securely.
               </p>
               <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
                 <label className="btn-outline text-xs py-2 cursor-pointer">

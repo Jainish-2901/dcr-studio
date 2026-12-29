@@ -27,9 +27,18 @@ export default function BirthdayEditor() {
   const handleRefetchLatestGuest = async () => {
     setRefreshing(true);
     try {
-      const latestGuest = await api.get(`/api/guests/${guestId}`, { skipCache: true });
-      const rawUrl = latestGuest.photo_url ? latestGuest.photo_url.split('?')[0] : '';
-      const freshPhoto = rawUrl ? `${rawUrl}?t=${Date.now()}` : '';
+      const [latestGuest, allTpls] = await Promise.all([
+        api.get(`/api/guests/${guestId}`, { skipCache: true }),
+        api.get('/api/templates', { skipCache: true }),
+      ]);
+      const ts = Date.now();
+      const bust = (u) => {
+        if (!u) return '';
+        const clean = String(u).split('?')[0];
+        return clean.startsWith('http') ? `${clean}?t=${ts}` : clean;
+      };
+
+      const freshPhoto = bust(latestGuest.photo_url);
       setGuest(latestGuest);
       setLayers((prev) =>
         prev.map((l) => {
@@ -39,9 +48,27 @@ export default function BirthdayEditor() {
           return l;
         })
       );
-      toast.success('Fetched latest photo & guest info from DB!');
+
+      const bdTpls = (allTpls || []).filter((t) => t.type === 'birthday');
+      const latestTpl = bdTpls.find((t) => t.is_default) || bdTpls[0] || null;
+      if (latestTpl) {
+        setTemplate(latestTpl);
+        const tplAssets = latestTpl.assets_json || {};
+        setCustomAssets((prev) => ({
+          ...(prev || tplAssets),
+          logo_url: bust(tplAssets.logo_url) || '/assets/dcr-logo.png',
+          murti_url: bust(tplAssets.murti_url) || '/assets/murti-2026.png',
+          title: tplAssets.title ?? (prev?.title || DEFAULT_ASSETS.title),
+          subtitle: tplAssets.subtitle ?? (prev?.subtitle || DEFAULT_ASSETS.subtitle),
+          city: tplAssets.city ?? (prev?.city || DEFAULT_ASSETS.city),
+          festival_year: tplAssets.festival_year ?? (prev?.festival_year || DEFAULT_ASSETS.festival_year),
+          year_count: tplAssets.year_count ?? (prev?.year_count || DEFAULT_ASSETS.year_count),
+        }));
+      }
+
+      toast.success('Synced latest Guest photo, Logo & Ganpati Murti from DB!');
     } catch (err) {
-      toast.error(err.message || 'Could not re-fetch guest data.');
+      toast.error(err.message || 'Could not sync latest media.');
     } finally {
       setRefreshing(false);
     }
@@ -159,8 +186,8 @@ export default function BirthdayEditor() {
       setPosterUrl(res.poster_url);
       toast.success(
         res.telegram_sent
-          ? 'Birthday PNG overwritten in Cloudinary & sent to Telegram!'
-          : 'Birthday PNG overwritten in Cloudinary!'
+          ? 'Birthday HD PNG saved & sent!'
+          : 'Birthday HD PNG saved!'
       );
     } catch (err) {
       toast.error(err.message || 'Render failed.');
@@ -196,7 +223,7 @@ export default function BirthdayEditor() {
             className="btn-outline text-xs"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-            {refreshing ? 'Fetching...' : 'Re-fetch Latest Pic'}
+            {refreshing ? 'Syncing...' : 'Sync Latest Media'}
           </button>
           <button onClick={handleGenerateWish} disabled={wishBusy} className="btn-outline text-xs">
             <Sparkles className="w-3.5 h-3.5" />

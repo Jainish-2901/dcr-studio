@@ -7,6 +7,7 @@ import {
   BellOff,
   Cake,
   CalendarHeart,
+  Image as ImageIcon,
   Palette,
   Sparkles,
   Users,
@@ -154,14 +155,14 @@ export default function Dashboard() {
       )}
 
       {/* Quick Actions */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <Link to="/visits" className="glass-panel p-5 hover:border-gold-400/45 transition-all group">
           <CalendarHeart className="w-6 h-6 text-gold-300 mb-3" />
           <h3 className="font-display font-bold text-amber-50 group-hover:text-gold-200">
             Create Visit Story
           </h3>
           <p className="text-xs text-amber-100/65 mt-1">
-            Generate Atithi Vishesh posters with auto Gujarati numerals and send straight to Telegram.
+            Atithi Vishesh posters with auto Gujarati numerals &amp; Telegram alerts.
           </p>
         </Link>
 
@@ -171,17 +172,27 @@ export default function Dashboard() {
             AI Birthday Wishes
           </h3>
           <p className="text-xs text-amber-100/65 mt-1">
-            Use Gemini with Google Search grounding to craft authentic Gujarati blessings & render posters.
+            Smart AI Gujarati blessings &amp; instant birthday posters.
+          </p>
+        </Link>
+
+        <Link to="/assets" className="glass-panel p-5 hover:border-gold-400/45 transition-all group">
+          <ImageIcon className="w-6 h-6 text-gold-300 mb-3" />
+          <h3 className="font-display font-bold text-amber-50 group-hover:text-gold-200">
+            Global Assets &amp; Murti
+          </h3>
+          <p className="text-xs text-amber-100/65 mt-1">
+            Upload yearly Ganpati Dada Murti PNG, logo &amp; festival year in 1 place.
           </p>
         </Link>
 
         <Link to="/themes" className="glass-panel p-5 hover:border-gold-400/45 transition-all group">
           <Palette className="w-6 h-6 text-gold-300 mb-3" />
           <h3 className="font-display font-bold text-amber-50 group-hover:text-gold-200">
-            Dynamic Theme Builder
+            Theme Builder
           </h3>
           <p className="text-xs text-amber-100/65 mt-1">
-            Switch Maroon, Royal Blue, Saffron or custom gradients, header logos, and footer toggles in seconds.
+            Simple tabbed controls for Colors, Dada &amp; Roshni, Logo, Footer &amp; Layers.
           </p>
         </Link>
       </div>

@@ -260,9 +260,15 @@ function CanvasTextNode({ layer, isSelected, onSelect, onChange }) {
   );
 }
 
-function HeaderAssetsPreview({ assets, theme, accent }) {
+function HeaderAssetsPreview({ assets, theme, accent, onAssetsChange }) {
   const [logoImg] = useImage(assets?.logo_url || '/assets/dcr-logo.png', 'anonymous');
   const [murtiImg] = useImage(assets?.murti_url || '/assets/murti-2026.png', 'anonymous');
+
+  const logoX = Number(assets?.logo_x ?? 44);
+  const logoY = Number(assets?.logo_y ?? 36);
+  const logoSize = Number(assets?.logo_size ?? 175);
+  const headerY = Number(assets?.header_y ?? 48);
+  const titleSize = Number(assets?.title_size ?? 72);
 
   const murtiScale = Number(assets?.murti_scale ?? 1);
   const murtiOffsetX = Number(assets?.murti_offset_x ?? 0);
@@ -287,83 +293,96 @@ function HeaderAssetsPreview({ assets, theme, accent }) {
   const murtiY = 248 + (820 - murtiH) + murtiOffsetY;
 
   return (
-    <Group listening={false}>
+    <Group>
+      {/* Draggable Official Logo when onAssetsChange is available */}
       {logoImg ? (
         <KonvaImage
           image={logoImg}
-          x={44}
-          y={36}
-          width={175}
-          height={175}
+          x={logoX}
+          y={logoY}
+          width={logoSize}
+          height={logoSize}
           cornerRadius={Number(assets?.logo_radius ?? 0)}
           stroke={Number(assets?.logo_border_width ?? 0) > 0 ? assets?.logo_border_color || '#F5C451' : undefined}
           strokeWidth={Number(assets?.logo_border_width ?? 0)}
           shadowColor={assets?.logo_glow_color || '#F5C451'}
           shadowBlur={Number(assets?.logo_glow_blur ?? 14)}
           shadowOpacity={Number(assets?.logo_glow_blur ?? 14) > 0 ? 0.85 : 0}
+          draggable={Boolean(onAssetsChange)}
+          onDragEnd={(e) => {
+            if (onAssetsChange) {
+              onAssetsChange({
+                ...assets,
+                logo_x: Math.round(e.target.x()),
+                logo_y: Math.round(e.target.y()),
+              });
+            }
+          }}
         />
       ) : (
-        <Group x={48} y={46}>
-          <Rect width={160} height={160} cornerRadius={80} fill="rgba(0,0,0,0.28)" stroke={accent} strokeWidth={4} />
-          <KonvaText width={160} height={160} text="ॐ" fontSize={68} fill={accent} align="center" verticalAlign="middle" />
+        <Group x={logoX} y={logoY}>
+          <Rect width={logoSize} height={logoSize} cornerRadius={logoSize / 2} fill="rgba(0,0,0,0.28)" stroke={accent} strokeWidth={4} />
+          <KonvaText width={logoSize} height={logoSize} text="ॐ" fontSize={68} fill={accent} align="center" verticalAlign="middle" />
         </Group>
       )}
 
-      <KonvaText
-        x={235}
-        y={48}
-        width={795}
-        text={assets?.title || 'ડબગરવાડ ચા રાજા'}
-        fontSize={72}
-        fontStyle="bold"
-        fontFamily="Anek Gujarati"
-        fill="#FFF8E7"
-        stroke="#2A060B"
-        strokeWidth={2.5}
-        fillAfterStrokeEnabled
-        shadowColor="rgba(0,0,0,0.75)"
-        shadowBlur={6}
-        shadowOffset={{ x: 0, y: 3 }}
-        align="center"
-      />
-      <KonvaText
-        x={235}
-        y={132}
-        width={795}
-        text={assets?.subtitle || 'શ્રી ડબગર યુવક મિત્ર મંડળ સાર્વજનિક ગણેશમહોત્સવ'}
-        fontSize={25}
-        fontStyle="bold"
-        fontFamily="Noto Sans Gujarati"
-        fill="#FFF8E7"
-        align="center"
-      />
-      <KonvaText
-        x={235}
-        y={168}
-        width={795}
-        text={assets?.city || 'અમદાવાદ'}
-        fontSize={34}
-        fontStyle="bold"
-        fontFamily="Anek Gujarati"
-        fill="#FFF8E7"
-        align="center"
-      />
-      {assets?.show_year_row !== false && (
+      <Group y={headerY} listening={false}>
         <KonvaText
           x={235}
-          y={212}
+          y={0}
           width={795}
-          text={`સન: ${assets?.festival_year || '૨૦૨૬'}     વર્ષ: ${assets?.year_count || '૧૯ મું'}`}
-          fontSize={36}
+          text={assets?.title || 'ડબગરવાડ ચા રાજા'}
+          fontSize={titleSize}
           fontStyle="bold"
           fontFamily="Anek Gujarati"
-          fill="#FFF3D1"
-          stroke="#1A0205"
-          strokeWidth={2}
+          fill="#FFF8E7"
+          stroke="#2A060B"
+          strokeWidth={2.5}
           fillAfterStrokeEnabled
+          shadowColor="rgba(0,0,0,0.75)"
+          shadowBlur={6}
+          shadowOffset={{ x: 0, y: 3 }}
           align="center"
         />
-      )}
+        <KonvaText
+          x={235}
+          y={titleSize + 12}
+          width={795}
+          text={assets?.subtitle || 'શ્રી ડબગર યુવક મિત્ર મંડળ સાર્વજનિક ગણેશમહોત્સવ'}
+          fontSize={25}
+          fontStyle="bold"
+          fontFamily="Noto Sans Gujarati"
+          fill="#FFF8E7"
+          align="center"
+        />
+        <KonvaText
+          x={235}
+          y={titleSize + 48}
+          width={795}
+          text={assets?.city || 'અમદાવાદ'}
+          fontSize={34}
+          fontStyle="bold"
+          fontFamily="Anek Gujarati"
+          fill="#FFF8E7"
+          align="center"
+        />
+        {assets?.show_year_row !== false && (
+          <KonvaText
+            x={235}
+            y={titleSize + 92}
+            width={795}
+            text={`સન: ${assets?.festival_year || '૨૦૨૬'}     વર્ષ: ${assets?.year_count || '૧૯ મું'}`}
+            fontSize={36}
+            fontStyle="bold"
+            fontFamily="Anek Gujarati"
+            fill="#FFF3D1"
+            stroke="#1A0205"
+            strokeWidth={2}
+            fillAfterStrokeEnabled
+            align="center"
+          />
+        )}
+      </Group>
 
       {/* Radiant Halo + Bright Golden Roshni Rays — LOCKED to Ganpati Dada's center! */}
       {glowIntensity > 0 && (
@@ -434,8 +453,10 @@ export default function CanvasEditor({
   footer = {},
   layers = [],
   onLayersChange,
+  onAssetsChange,
   onSave,
   onRenderAndSend,
+  sideControls = null,
   saving = false,
   rendering = false,
   showSendTelegram = false,
@@ -541,9 +562,9 @@ export default function CanvasEditor({
   if (footer.show_facebook) socials.push('f Facebook');
 
   return (
-    <div className="flex flex-col-reverse lg:grid lg:grid-cols-12 gap-5 items-start">
-      {/* Live 1080x1920 Canvas Stage */}
-      <div className="lg:col-span-7 flex flex-col items-center gap-3 w-full" ref={containerRef}>
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      {/* Live 1080x1920 Canvas Stage — FIRST on Mobile, STICKY LEFT on Laptop */}
+      <div className="lg:col-span-6 lg:sticky lg:top-6 flex flex-col items-center gap-3 w-full" ref={containerRef}>
         <div className="flex flex-wrap items-center justify-center gap-2 w-full">
           <button type="button" onClick={addExtraText} className="btn-outline text-xs py-2">
             <Type className="w-3.5 h-3.5" /> + Add Extra Text
@@ -583,11 +604,12 @@ export default function CanvasEditor({
             }}
           >
             {/* Background & Frame */}
-            <Layer listening={false}>
+            <Layer>
               {theme.mode === 'solid' ? (
-                <Rect width={CANVAS_W} height={CANVAS_H} fill={theme.primary_color || '#2A060B'} />
+                <Rect listening={false} width={CANVAS_W} height={CANVAS_H} fill={theme.primary_color || '#2A060B'} />
               ) : (
                 <Rect
+                  listening={false}
                   width={CANVAS_W}
                   height={CANVAS_H}
                   fillRadialGradientStartPoint={{ x: CANVAS_W / 2, y: CANVAS_H * 0.34 }}
@@ -605,7 +627,7 @@ export default function CanvasEditor({
                 />
               )}
 
-              <HeaderAssetsPreview assets={assets} theme={theme} accent={accent} />
+              <HeaderAssetsPreview assets={assets} theme={theme} accent={accent} onAssetsChange={onAssetsChange} />
 
               {/* Auto-Positioned Footer (anchored snugly to bottom edge) */}
               {(() => {
@@ -619,7 +641,9 @@ export default function CanvasEditor({
                 const hasIcons = iconItems.length > 0;
                 const showHandle = Boolean(hasIcons && footer.social_handle?.trim());
 
-                let cursorY = 1886;
+                let cursorY = 1886 + Number(footer.footer_offset_y ?? 0);
+                const bhaktSize = Number(footer.bhakt_font_size ?? 26);
+                const handleSize = Number(footer.handle_font_size ?? 28);
                 const websiteY = showWebsite ? (cursorY -= 32) : null;
                 if (showWebsite) cursorY -= 12;
 
@@ -646,7 +670,7 @@ export default function CanvasEditor({
                         y={bhaktY}
                         width={960}
                         text={footer.bhakt_line_text}
-                        fontSize={26}
+                        fontSize={bhaktSize}
                         fontStyle="bold"
                         lineHeight={1.35}
                         fontFamily="Noto Sans Gujarati"
@@ -713,7 +737,7 @@ export default function CanvasEditor({
                         y={handleY}
                         width={960}
                         text={footer.social_handle}
-                        fontSize={28}
+                        fontSize={handleSize}
                         fontStyle="bold"
                         fontFamily="Outfit"
                         fill="#FFFFFF"
@@ -777,15 +801,16 @@ export default function CanvasEditor({
               {rendering
                 ? 'Rendering HD PNG...'
                 : showSendTelegram
-                ? 'Render, Overwrite & Send Telegram'
-                : 'Render & Overwrite Cloudinary'}
+                ? 'Generate & Send HD PNG'
+                : 'Save & Generate HD PNG'}
             </button>
           )}
         </div>
       </div>
 
-      {/* Right Column: Selected Layer Styling + Layers Panel (shows first on mobile when editing!) */}
-      <div className="lg:col-span-5 space-y-4 w-full">
+      {/* Right Column on Laptop / Directly Below Poster on Mobile */}
+      <div className="lg:col-span-6 space-y-4 w-full">
+        {sideControls}
         {/* Properties Inspector */}
         <div className="glass-panel p-4 space-y-3">
           <div className="flex items-center justify-between">
@@ -970,7 +995,7 @@ export default function CanvasEditor({
                   value={selectedLayer.src || ''}
                   onChange={(e) => updateLayer({ ...selectedLayer, src: e.target.value })}
                   className="input-field text-xs"
-                  placeholder="https://res.cloudinary.com/..."
+                  placeholder="https://..."
                 />
               </div>
               <label className="flex items-center gap-2 text-xs text-amber-100/90 cursor-pointer">

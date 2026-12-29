@@ -245,7 +245,13 @@ def build_poster_html(
     ray_color = _hex_to_rgba(murti_glow_color, min(0.75, murti_glow_intensity * 0.90))
     ray_soft = _hex_to_rgba(murti_glow_color, min(0.32, murti_glow_intensity * 0.40))
 
-    # Customizable logo border & glow
+    # Customizable logo border, glow & exact X/Y/Size placement
+    logo_x = float(assets.get("logo_x", 44))
+    logo_y = float(assets.get("logo_y", 36))
+    logo_size = float(assets.get("logo_size", 175))
+    header_y = float(assets.get("header_y", 48))
+    title_size = float(assets.get("title_size", 72))
+
     logo_bw = float(assets.get("logo_border_width", 0))
     logo_bc = _escape(assets.get("logo_border_color", "#F5C451"))
     logo_gc = _escape(assets.get("logo_glow_color", "#F5C451"))
@@ -253,6 +259,10 @@ def build_poster_html(
     logo_radius = float(assets.get("logo_radius", 0))
     logo_border_css = f"border: {logo_bw}px solid {logo_bc};" if logo_bw > 0 else ""
     logo_filter_css = f"filter: drop-shadow(0 0 {logo_gb}px {logo_gc});" if logo_gb > 0 else ""
+
+    footer_offset_y = float(footer.get("footer_offset_y", 0))
+    bhakt_font_size = float(footer.get("bhakt_font_size", 26))
+    handle_font_size = float(footer.get("handle_font_size", 28))
 
     logo_url = _resolve_asset_url(assets.get("logo_url"), "/assets/dcr-logo.png")
     murti_url = _resolve_asset_url(assets.get("murti_url"), "/assets/murti-2026.png")
@@ -284,9 +294,9 @@ def build_poster_html(
     layers_html = "\n".join(_render_layer_html(layer, i) for i, layer in enumerate(sorted_layers))
 
     logo_html = (
-        f'<img src="{_escape(logo_url)}" crossorigin="anonymous" class="header-logo" style="border-radius:{logo_radius}px;{logo_border_css}{logo_filter_css}" />'
+        f'<img src="{_escape(logo_url)}" crossorigin="anonymous" class="header-logo" style="position:absolute;left:{logo_x:.0f}px;top:{logo_y:.0f}px;width:{logo_size:.0f}px;height:{logo_size:.0f}px;border-radius:{logo_radius}px;{logo_border_css}{logo_filter_css}z-index:8;" />'
         if logo_url
-        else f'<div class="header-logo-placeholder" style="border-color:{accent};color:{accent};">ॐ</div>'
+        else f'<div class="header-logo-placeholder" style="position:absolute;left:{logo_x:.0f}px;top:{logo_y:.0f}px;width:{logo_size:.0f}px;height:{logo_size:.0f}px;border-color:{accent};color:{accent};z-index:8;">ॐ</div>'
     )
 
     murti_html = (
@@ -353,23 +363,15 @@ def build_poster_html(
     }}
     .header {{
       position: absolute;
-      top: 36px;
-      left: 44px;
-      right: 44px;
-      display: flex;
-      align-items: flex-start;
-      gap: 20px;
+      top: {header_y:.0f}px;
+      left: 235px;
+      width: 795px;
       z-index: 6;
     }}
     .header-logo {{
-      width: 175px;
-      height: 175px;
       object-fit: contain;
-      flex-shrink: 0;
     }}
     .header-logo-placeholder {{
-      width: 165px;
-      height: 165px;
       border-radius: 50%;
       border: 4px solid;
       display: flex;
@@ -377,16 +379,14 @@ def build_poster_html(
       justify-content: center;
       font-size: 72px;
       background: rgba(0,0,0,0.28);
-      flex-shrink: 0;
     }}
     .header-text {{
-      flex: 1;
+      width: 100%;
       text-align: center;
-      padding-top: 6px;
     }}
     .mandal-title {{
       font-family: 'Anek Gujarati', 'Noto Sans Gujarati', sans-serif;
-      font-size: 76px;
+      font-size: {title_size:.0f}px;
       font-weight: 800;
       line-height: 1.08;
       color: #FFF8E7;
@@ -471,7 +471,7 @@ def build_poster_html(
     }}
     .footer {{
       position: absolute;
-      bottom: 34px;
+      bottom: {34 - footer_offset_y:.0f}px;
       left: 56px;
       right: 56px;
       display: flex;
@@ -482,7 +482,7 @@ def build_poster_html(
       text-align: center;
     }}
     .bhakt-line {{
-      font-size: 27px;
+      font-size: {bhakt_font_size:.0f}px;
       font-weight: 600;
       line-height: 1.38;
       color: #FFF3CD;
@@ -531,7 +531,7 @@ def build_poster_html(
     }}
     .social-handle {{
       font-family: 'Outfit', sans-serif;
-      font-size: 28px;
+      font-size: {handle_font_size:.0f}px;
       font-weight: 700;
       color: #FFFFFF;
       letter-spacing: 0.01em;
@@ -547,8 +547,8 @@ def build_poster_html(
 </head>
 <body>
   <div class="canvas">
+    {logo_html}
     <div class="header">
-      {logo_html}
       <div class="header-text">
         <div class="mandal-title">{title}</div>
         <div class="mandal-subtitle">{subtitle}</div>

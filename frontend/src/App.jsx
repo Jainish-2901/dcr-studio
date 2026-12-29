@@ -15,6 +15,7 @@ const VisitEditor = lazy(() => import('./pages/VisitEditor'));
 const Birthdays = lazy(() => import('./pages/Birthdays'));
 const BirthdayEditor = lazy(() => import('./pages/BirthdayEditor'));
 const ThemeBuilder = lazy(() => import('./pages/ThemeBuilder'));
+const Assets = lazy(() => import('./pages/Assets'));
 const Profile = lazy(() => import('./pages/Profile'));
 
 function PageLoader() {
@@ -60,6 +61,7 @@ export default function App() {
               <Route path="/visits/:id/edit" element={<VisitEditor />} />
               <Route path="/birthdays" element={<Birthdays />} />
               <Route path="/birthdays/:guestId/edit" element={<BirthdayEditor />} />
+              <Route path="/assets" element={<Assets />} />
               <Route path="/themes" element={<ThemeBuilder />} />
               <Route path="/profile" element={<Profile />} />
             </Route>

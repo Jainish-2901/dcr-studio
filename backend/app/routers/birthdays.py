@@ -146,13 +146,26 @@ async def list_birthdays(
     today_list: list[dict[str, Any]] = []
     tomorrow_list: list[dict[str, Any]] = []
     upcoming_list: list[dict[str, Any]] = []
+    past_list: list[dict[str, Any]] = []
     all_list: list[dict[str, Any]] = []
 
     for g in guests:
         days = days_until_next_birthday(g.get("dob"), ref=today)
+        dob_str = g.get("dob")
+        passed_this_year = False
+        if dob_str and days is not None:
+            try:
+                from datetime import date as _date
+                dob_d = _date.fromisoformat(dob_str[:10])
+                this_year_bday = _date(current_year, dob_d.month, min(dob_d.day, 28 if dob_d.month == 2 else dob_d.day))
+                passed_this_year = this_year_bday < today
+            except ValueError:
+                pass
+
         item = {
             **g,
             "days_until_birthday": days,
+            "passed_this_year": passed_this_year,
             "current_year_poster": poster_map.get(g["id"]),
         }
         all_list.append(item)
@@ -160,10 +173,14 @@ async def list_birthdays(
             today_list.append(item)
         elif days == 1:
             tomorrow_list.append(item)
+
         if days is not None and 0 <= days <= 30:
             upcoming_list.append(item)
+        elif passed_this_year:
+            past_list.append(item)
 
     upcoming_list.sort(key=lambda x: x["days_until_birthday"] if x["days_until_birthday"] is not None else 999)
+    past_list.sort(key=lambda x: x["days_until_birthday"] if x["days_until_birthday"] is not None else 999, reverse=True)
 
     return {
         "today_ist": today.isoformat(),
@@ -171,6 +188,7 @@ async def list_birthdays(
         "today": today_list,
         "tomorrow": tomorrow_list,
         "upcoming": upcoming_list,
+        "past": past_list,
         "all": all_list,
     }
 
@@ -223,7 +241,7 @@ async def delete_birthday_poster(
     """Delete generated birthday poster from Cloudinary and revert status back to Pending (keeping AI wish)."""
     sb = get_supabase()
     target_year = int(year or today_ist().year)
-    public_id = f"dcr-studio/posters/{target_year}/birthdays/bday_{guest_id}_{target_year}"
+    public_id = f"dcr-studio/posters/birthdays/bday_{guest_id}"
     delete_poster_by_public_id(public_id)
     sb.table("birthday_posters").update({"poster_url": ""}).eq("guest_id", guest_id).eq("year", target_year).execute()
     return {"deleted": True, "year": target_year}
