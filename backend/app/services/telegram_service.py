@@ -1,7 +1,8 @@
-"""One-way outbound Telegram Bot API notifier (never reads chats or stores phone numbers)."""
+"""One-way outbound Telegram Bot API notifier with rich HTML formatting & media attachment."""
 
 from __future__ import annotations
 
+import html
 import json
 import logging
 import httpx
@@ -11,34 +12,45 @@ from app.config import get_settings
 logger = logging.getLogger(__name__)
 
 
+def escape_tg_html(text: str | None) -> str:
+    return html.escape(str(text or ""))
+
+
 async def send_poster_notification(
     png_bytes: bytes,
     caption: str,
     edit_url: str,
     filename: str = "dcr-poster.png",
+    poster_url: str | None = None,
 ) -> bool:
-    """Send ready HD 1080x1920 PNG + 'Edit in DCR Studio' button to admin chat / private alerts group."""
+    """Send ready HD 1080x1920 PNG + formatted HTML caption + inline buttons to Telegram alerts group."""
     settings = get_settings()
     token = settings.telegram_bot_token.strip().strip('"').strip("'")
     chat_id = settings.telegram_admin_chat_id.strip().strip('"').strip("'")
     api_url = f"https://api.telegram.org/bot{token}/sendPhoto"
 
+    buttons: list[dict[str, str]] = []
+    if edit_url and edit_url.startswith("https://"):
+        buttons.append({"text": "✏️ Edit in DCR Studio", "url": edit_url})
+    if poster_url and poster_url.startswith("https://"):
+        dl_url = (
+            poster_url.replace("/upload/", "/upload/fl_attachment/")
+            if "res.cloudinary.com" in poster_url and "/upload/" in poster_url and "fl_attachment" not in poster_url
+            else poster_url
+        )
+        buttons.append({"text": "📥 Download HD", "url": dl_url})
+
+    final_caption = caption[:1020]
+    if not (edit_url and edit_url.startswith("https://")) and edit_url:
+        final_caption = f"{caption}\n\n🔗 Edit: {escape_tg_html(edit_url)}"[:1020]
+
     data: dict[str, str] = {
         "chat_id": chat_id,
-        "caption": caption[:1020],
+        "caption": final_caption,
+        "parse_mode": "HTML",
     }
-
-    # Telegram rejects inline keyboard button URLs that are not valid https:// URLs (e.g. localhost)
-    if edit_url and edit_url.startswith("https://"):
-        data["reply_markup"] = json.dumps(
-            {
-                "inline_keyboard": [
-                    [{"text": "✏️ Edit in DCR Studio", "url": edit_url}],
-                ]
-            }
-        )
-    elif edit_url:
-        data["caption"] = f"{caption}\n\n🔗 Edit: {edit_url}"[:1020]
+    if buttons:
+        data["reply_markup"] = json.dumps({"inline_keyboard": [buttons]})
 
     files = {
         "photo": (filename, png_bytes, "image/png"),

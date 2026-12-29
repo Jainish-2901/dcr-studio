@@ -13,7 +13,7 @@ from app.services.cloudinary_service import upload_birthday_poster
 from app.services.gemini_service import generate_gujarati_birthday_wish
 from app.services.renderer import render_poster_png
 from app.services.supabase_client import get_supabase
-from app.services.telegram_service import send_poster_notification
+from app.services.telegram_service import escape_tg_html, send_poster_notification
 from app.utils.gujarati import days_until_next_birthday, today_ist
 
 router = APIRouter(prefix="/api/birthdays", tags=["birthdays"])
@@ -98,15 +98,20 @@ async def render_and_save_birthday_poster(
         settings = get_settings()
         edit_url = f"{settings.frontend_url}/birthdays/{guest['id']}/edit"
         caption = (
-            f"🎂 જન્મદિવસ શુભેચ્છા પોસ્ટર તૈયાર છે!\n"
-            f"👤 {guest.get('name_gujarati', '')}\n\n"
-            f"{wish_text}"
+            f"🎂 <b>જન્મદિવસ શુભેચ્છા પોસ્ટર તૈયાર છે!</b>\n"
+            f"━━━━━━━━━━━━━━\n"
+            f"👤 <b>નામ:</b> {escape_tg_html(guest.get('name_gujarati', ''))}\n"
+            f"🎭 <b>પરિચય:</b> {escape_tg_html(guest.get('role_gujarati', 'સુપ્રસિદ્ધ કલાકાર'))}\n\n"
+            f"💌 <i>{escape_tg_html(wish_text)}</i>\n"
+            f"━━━━━━━━━━━━━━\n"
+            f"<i>ડબગરવાડ ચા રાજા • અમદાવાદ</i>"
         )
         telegram_sent = await send_poster_notification(
             png_bytes=png_bytes,
             caption=caption,
             edit_url=edit_url,
             filename=f"bday_{guest['id']}_{year}.png",
+            poster_url=poster_url,
         )
 
     return {

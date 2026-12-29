@@ -12,7 +12,7 @@ from app.security import limiter, verify_supabase_jwt
 from app.services.cloudinary_service import upload_visit_poster
 from app.services.renderer import render_poster_png
 from app.services.supabase_client import get_supabase
-from app.services.telegram_service import send_poster_notification
+from app.services.telegram_service import escape_tg_html, send_poster_notification
 from app.utils.gujarati import format_date_gujarati, format_time_gujarati
 
 router = APIRouter(prefix="/api/visits", tags=["visits"])
@@ -101,15 +101,22 @@ async def _render_and_save_visit(
         date_gu = format_date_gujarati(visit.get("visit_date", ""))
         time_gu = format_time_gujarati(visit.get("visit_time", ""))
         caption = (
-            f"🙏 અતિથિ વિશેષ પોસ્ટર તૈયાર છે!\n"
-            f"👤 {guest.get('name_gujarati', '')}\n"
-            f"📅 {date_gu} • {time_gu} ({visit.get('aarti_slot', '')})"
+            f"🙏 <b>અતિથિ વિશેષ પોસ્ટર તૈયાર છે!</b>\n"
+            f"━━━━━━━━━━━━━━\n"
+            f"👤 <b>નામ:</b> {escape_tg_html(guest.get('name_gujarati', ''))}\n"
+            f"🎭 <b>પરિચય:</b> {escape_tg_html(guest.get('role_gujarati', 'અતિથિ વિશેષ'))}\n"
+            f"📅 <b>તારીખ:</b> {escape_tg_html(date_gu)}\n"
+            f"🕒 <b>સમય:</b> {escape_tg_html(time_gu)}\n"
+            f"🪔 <b>આરતી:</b> {escape_tg_html(visit.get('aarti_slot', ''))}\n"
+            f"━━━━━━━━━━━━━━\n"
+            f"<i>ડબગરવાડ ચા રાજા • અમદાવાદ</i>"
         )
         telegram_sent = await send_poster_notification(
             png_bytes=png_bytes,
             caption=caption,
             edit_url=edit_url,
             filename=f"visit_{visit['id']}_{year}.png",
+            poster_url=poster_url,
         )
 
     return {
