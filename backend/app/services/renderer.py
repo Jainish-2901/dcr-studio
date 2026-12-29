@@ -343,6 +343,19 @@ def build_poster_html(
       z-index: 4;
       pointer-events: none;
     }}
+    .hero-murti-wrap::before {{
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 820px;
+      height: 820px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(255, 232, 168, 0.42) 0%, rgba(245, 196, 81, 0.16) 45%, transparent 72%);
+      z-index: -1;
+      pointer-events: none;
+    }}
     .hero-murti {{
       max-width: 820px;
       max-height: 745px;
@@ -355,6 +368,7 @@ def build_poster_html(
       position: absolute;
       word-wrap: break-word;
       overflow-wrap: break-word;
+      word-break: break-word;
       white-space: normal;
     }}
     .footer {{

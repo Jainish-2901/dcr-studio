@@ -56,17 +56,41 @@ export default function Birthdays() {
         name_gujarati: wishModalGuest.name_gujarati,
         role_gujarati: wishModalGuest.role_gujarati || 'સુપ્રસિદ્ધ કલાકાર',
       });
-      setWishText(res.wish_text || '');
+      const text = res.wish_text || '';
+      setWishText(text);
+      // Persist immediately so clicking "Open in Editor" shows this exact wish
+      await api.post(`/api/birthdays/${wishModalGuest.id}/save-poster`, {
+        year: data.year || new Date().getFullYear(),
+        ai_wish_text: text,
+        custom_layers_json: wishModalGuest.current_year_poster?.custom_layers_json || [],
+        poster_url: wishModalGuest.current_year_poster?.poster_url || undefined,
+      }).catch(() => {});
       toast.success(
         res.source === 'gemini_grounded'
-          ? 'Generated with Gemini + Google Search grounding!'
-          : 'Generated respectful Gujarati blessing (fallback).'
+          ? 'AI wish generated & saved!'
+          : 'Respectful Gujarati blessing generated & saved!'
       );
+      loadBirthdays();
     } catch (err) {
       toast.error(err.message || 'Could not generate AI wish.');
     } finally {
       setWishBusy(false);
     }
+  };
+
+  const handleSaveWishAndOpenEditor = async () => {
+    if (!wishModalGuest) return;
+    if (wishText.trim()) {
+      await api.post(`/api/birthdays/${wishModalGuest.id}/save-poster`, {
+        year: data.year || new Date().getFullYear(),
+        ai_wish_text: wishText.trim(),
+        custom_layers_json: wishModalGuest.current_year_poster?.custom_layers_json || [],
+        poster_url: wishModalGuest.current_year_poster?.poster_url || undefined,
+      }).catch(() => {});
+    }
+    const targetId = wishModalGuest.id;
+    setWishModalGuest(null);
+    window.location.href = `/birthdays/${targetId}/edit`;
   };
 
   const handleRenderAndSend = async () => {
@@ -312,9 +336,13 @@ export default function Birthdays() {
           </div>
 
           <div className="flex flex-wrap justify-end gap-2">
-            <Link to={`/birthdays/${wishModalGuest?.id}/edit`} className="btn-outline text-xs">
+            <button
+              type="button"
+              onClick={handleSaveWishAndOpenEditor}
+              className="btn-outline text-xs"
+            >
               <Edit3 className="w-3.5 h-3.5" /> Open in Editor
-            </Link>
+            </button>
             <button
               onClick={handleRenderAndSend}
               disabled={renderBusy || !wishText.trim()}

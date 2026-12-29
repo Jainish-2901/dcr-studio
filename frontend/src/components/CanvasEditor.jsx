@@ -178,6 +178,7 @@ function CanvasTextNode({ layer, isSelected, onSelect, onChange }) {
         shadowOffset={{ x: 0, y: 2 }}
         shadowOpacity={0.85}
         align={layer.align || 'center'}
+        wrap="word"
         rotation={Number(layer.rotation || 0)}
         draggable={!layer.locked}
         onClick={onSelect}
@@ -297,6 +298,25 @@ function HeaderAssetsPreview({ assets, accent }) {
           align="center"
         />
       )}
+
+      {/* Soft Luminous Halo Glow Centered Behind Ganpati Dada */}
+      <Circle
+        x={CANVAS_W / 2}
+        y={638}
+        radius={430}
+        fillRadialGradientStartPoint={{ x: 0, y: 0 }}
+        fillRadialGradientEndPoint={{ x: 0, y: 0 }}
+        fillRadialGradientStartRadius={20}
+        fillRadialGradientEndRadius={430}
+        fillRadialGradientColorStops={[
+          0,
+          'rgba(255, 232, 168, 0.42)',
+          0.45,
+          'rgba(245, 196, 81, 0.16)',
+          1,
+          'rgba(0, 0, 0, 0)',
+        ]}
+      />
 
       {/* Large Centered Hero Ganpati Dada Murti */}
       {murtiImg && (

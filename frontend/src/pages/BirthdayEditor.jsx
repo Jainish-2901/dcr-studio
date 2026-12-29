@@ -37,7 +37,13 @@ export default function BirthdayEditor() {
         setPosterUrl(currentPoster?.poster_url || '');
 
         if (currentPoster?.custom_layers_json?.length > 0) {
-          setLayers(currentPoster.custom_layers_json);
+          const synced = currentPoster.custom_layers_json.map((l) => {
+            if (l.role === 'wish_text' && currentPoster.ai_wish_text) {
+              return { ...l, text: currentPoster.ai_wish_text };
+            }
+            return l;
+          });
+          setLayers(synced);
         } else if (defaultTpl) {
           setLayers(
             mergeBirthdayLayers(defaultTpl.layout_json || [], g, currentPoster?.ai_wish_text || '')
@@ -67,10 +73,15 @@ export default function BirthdayEditor() {
       });
       const text = res.wish_text || '';
       setWishText(text);
-      setLayers((prev) =>
-        prev.map((l) => (l.role === 'wish_text' ? { ...l, text } : l))
-      );
-      toast.success('AI Gujarati blessing applied to canvas!');
+      const nextLayers = layers.map((l) => (l.role === 'wish_text' ? { ...l, text } : l));
+      setLayers(nextLayers);
+      await api.post(`/api/birthdays/${guestId}/save-poster`, {
+        year: currentYear,
+        ai_wish_text: text,
+        custom_layers_json: nextLayers,
+        poster_url: posterUrl || undefined,
+      }).catch(() => {});
+      toast.success('AI Gujarati blessing applied & saved!');
     } catch (err) {
       toast.error(err.message || 'AI generation failed.');
     } finally {
