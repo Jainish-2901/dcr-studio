@@ -50,7 +50,10 @@ export default function BirthdayEditor() {
   const handleResetEntireTheme = () => {
     setCustomTheme({ ...(template?.theme_json || THEME_PRESETS[0]) });
     setCustomAssets({ ...(template?.assets_json || DEFAULT_ASSETS) });
-    toast.success('Reset entire theme colors, glow & murti size to default!');
+    if (template?.layout_json && guest) {
+      setLayers(mergeBirthdayLayers(template.layout_json, guest, wishText));
+    }
+    toast.success('Applied latest global Theme Builder preset (colors, glow, Dada position & layout)!');
   };
 
   const currentYear = new Date().getFullYear();
@@ -59,7 +62,7 @@ export default function BirthdayEditor() {
     let active = true;
     Promise.all([
       api.get(`/api/guests/${guestId}`),
-      api.get('/api/templates'),
+      api.get('/api/templates', { skipCache: true }),
     ])
       .then(([g, allTpls]) => {
         if (!active) return;

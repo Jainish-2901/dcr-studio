@@ -48,14 +48,17 @@ export default function VisitEditor() {
   const handleResetEntireTheme = () => {
     setCustomTheme({ ...(template?.theme_json || THEME_PRESETS[0]) });
     setCustomAssets({ ...(template?.assets_json || DEFAULT_ASSETS) });
-    toast.success('Reset entire theme colors, glow & murti size to default!');
+    if (template?.layout_json && visit) {
+      setLayers(mergeVisitLayers(template.layout_json, visit.guests || {}, visit));
+    }
+    toast.success('Applied latest global Theme Builder preset (colors, glow, Dada position & layout)!');
   };
 
   useEffect(() => {
     let active = true;
     Promise.all([
       api.get(`/api/visits/${id}`),
-      api.get('/api/templates'),
+      api.get('/api/templates', { skipCache: true }),
     ])
       .then(([v, allTpls]) => {
         if (!active) return;
