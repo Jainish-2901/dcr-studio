@@ -11,6 +11,7 @@ export default function VisitEditor() {
   const [visit, setVisit] = useState(null);
   const [template, setTemplate] = useState(null);
   const [customTheme, setCustomTheme] = useState(null);
+  const [customAssets, setCustomAssets] = useState(null);
   const [layers, setLayers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -18,15 +19,15 @@ export default function VisitEditor() {
   const [refreshing, setRefreshing] = useState(false);
 
   const activeTheme = customTheme || template?.theme_json || THEME_PRESETS[0];
+  const activeAssets = customAssets || template?.assets_json || DEFAULT_ASSETS;
 
   const handleRefetchLatestGuest = async () => {
     if (!visit?.guest_id) return;
     setRefreshing(true);
     try {
-      const latestGuest = await api.get(`/api/guests/${visit.guest_id}`);
-      const freshPhoto = latestGuest.photo_url
-        ? `${latestGuest.photo_url.split('?')[0]}?v=${Date.now()}`
-        : '';
+      const latestGuest = await api.get(`/api/guests/${visit.guest_id}`, { skipCache: true });
+      const rawUrl = latestGuest.photo_url ? latestGuest.photo_url.split('?')[0] : '';
+      const freshPhoto = rawUrl ? `${rawUrl}?t=${Date.now()}` : '';
       setVisit((prev) => ({ ...prev, guests: latestGuest }));
       setLayers((prev) =>
         prev.map((l) => {
@@ -46,18 +47,20 @@ export default function VisitEditor() {
 
   const handleResetEntireTheme = () => {
     setCustomTheme({ ...(template?.theme_json || THEME_PRESETS[0]) });
-    toast.success('Reset entire theme colors & glow to global default!');
+    setCustomAssets({ ...(template?.assets_json || DEFAULT_ASSETS) });
+    toast.success('Reset entire theme colors, glow & murti size to default!');
   };
 
   useEffect(() => {
     let active = true;
     Promise.all([
       api.get(`/api/visits/${id}`),
-      api.get('/api/templates?type=event'),
+      api.get('/api/templates'),
     ])
-      .then(([v, tpls]) => {
+      .then(([v, allTpls]) => {
         if (!active) return;
-        const defaultTpl = tpls?.find((t) => t.is_default) || tpls?.[0] || null;
+        const tpls = (allTpls || []).filter((t) => t.type === 'event');
+        const defaultTpl = tpls.find((t) => t.is_default) || tpls[0] || null;
         setVisit(v);
         setTemplate(defaultTpl);
         if (v.custom_layers_json && v.custom_layers_json.length > 0) {
@@ -95,6 +98,7 @@ export default function VisitEditor() {
       const res = await api.post(`/api/visits/${id}/render`, {
         template_id: template?.id,
         theme_json: activeTheme,
+        assets_json: activeAssets,
         custom_layers_json: layers,
         send_telegram: true,
       });
@@ -174,7 +178,43 @@ export default function VisitEditor() {
             {preset.label}
           </button>
         ))}
-        <div className="flex items-center gap-2 ml-auto">
+        <div className="flex flex-wrap items-center gap-3 ml-auto">
+          <label className="flex items-center gap-1.5 text-[11px] text-gold-200">
+            <span>Size ({Math.round((activeAssets.murti_scale ?? 1) * 100)}%)</span>
+            <input
+              type="range"
+              min={0.7}
+              max={1.3}
+              step={0.02}
+              value={activeAssets.murti_scale ?? 1}
+              onChange={(e) => setCustomAssets({ ...activeAssets, murti_scale: Number(e.target.value) })}
+              className="w-16 accent-gold-400"
+            />
+          </label>
+          <label className="flex items-center gap-1.5 text-[11px] text-gold-200">
+            <span>Y ({activeAssets.murti_offset_y ?? 0})</span>
+            <input
+              type="range"
+              min={-160}
+              max={160}
+              step={4}
+              value={activeAssets.murti_offset_y ?? 0}
+              onChange={(e) => setCustomAssets({ ...activeAssets, murti_offset_y: Number(e.target.value) })}
+              className="w-16 accent-gold-400"
+            />
+          </label>
+          <label className="flex items-center gap-1.5 text-[11px] text-gold-200">
+            <span>X ({activeAssets.murti_offset_x ?? 0})</span>
+            <input
+              type="range"
+              min={-140}
+              max={140}
+              step={4}
+              value={activeAssets.murti_offset_x ?? 0}
+              onChange={(e) => setCustomAssets({ ...activeAssets, murti_offset_x: Number(e.target.value) })}
+              className="w-16 accent-gold-400"
+            />
+          </label>
           <input
             type="color"
             title="Custom Roshni Glow Color"
@@ -195,7 +235,7 @@ export default function VisitEditor() {
 
       <CanvasEditor
         theme={activeTheme}
-        assets={template?.assets_json || DEFAULT_ASSETS}
+        assets={activeAssets}
         footer={template?.footer_toggles_json || DEFAULT_FOOTER}
         layers={layers}
         onLayersChange={setLayers}

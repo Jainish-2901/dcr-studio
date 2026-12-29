@@ -79,7 +79,14 @@ export async function apiRequest(path, options = {}) {
   const data = await response.json();
 
   if (method === 'GET') {
-    getCache.set(path, { data, ts: Date.now() });
+    const ts = Date.now();
+    getCache.set(path, { data, ts });
+    // Pre-populate per-item cache when lists load so Editors open instantaneously (0ms!)
+    if (path === '/api/visits' && Array.isArray(data)) {
+      data.forEach((v) => {
+        if (v?.id) getCache.set(`/api/visits/${v.id}`, { data: v, ts });
+      });
+    }
   } else {
     invalidateCacheForPath(path);
   }
@@ -88,7 +95,7 @@ export async function apiRequest(path, options = {}) {
 }
 
 export const api = {
-  get: (path) => apiRequest(path, { method: 'GET' }),
+  get: (path, options = {}) => apiRequest(path, { method: 'GET', ...options }),
   post: (path, body) =>
     apiRequest(path, {
       method: 'POST',

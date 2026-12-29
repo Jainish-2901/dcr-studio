@@ -42,6 +42,16 @@ import {
   FONT_WEIGHT_OPTIONS,
 } from '../lib/gujarati';
 
+function darkenHex(hex, factor = 0.55) {
+  const clean = String(hex || '#2A060B').replace('#', '').trim();
+  const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean;
+  if (full.length !== 6) return '#120204';
+  const r = Math.max(0, Math.round(parseInt(full.slice(0, 2), 16) * factor));
+  const g = Math.max(0, Math.round(parseInt(full.slice(2, 4), 16) * factor));
+  const b = Math.max(0, Math.round(parseInt(full.slice(4, 6), 16) * factor));
+  return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
+}
+
 function hexToRgba(hex, alpha = 0.5) {
   const clean = String(hex || '#FFE8A8').replace('#', '').trim();
   const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean;
@@ -75,20 +85,11 @@ function CanvasImageNode({ layer, isSelected, onSelect, onChange }) {
   return (
     <>
       {img ? (
-        <KonvaImage
+        <Group
           ref={shapeRef}
-          image={img}
           x={Number(layer.x || 0)}
           y={Number(layer.y || 0)}
-          width={w}
-          height={h}
           rotation={Number(layer.rotation || 0)}
-          cornerRadius={Number(layer.cornerRadius || 0)}
-          stroke={layer.cutoutMode ? undefined : layer.stroke || '#F5C451'}
-          strokeWidth={layer.cutoutMode ? 0 : Number(layer.strokeWidth || 0)}
-          shadowColor={layer.shadowColor || '#F5C451'}
-          shadowBlur={Number(layer.shadowBlur || 0)}
-          shadowOpacity={Number(layer.shadowBlur || 0) > 0 ? 0.95 : 0}
           draggable={!layer.locked}
           onClick={onSelect}
           onTap={onSelect}
@@ -106,12 +107,36 @@ function CanvasImageNode({ layer, isSelected, onSelect, onChange }) {
               ...layer,
               x: Math.round(node.x()),
               y: Math.round(node.y()),
-              width: Math.max(40, Math.round(node.width() * scaleX)),
-              height: Math.max(40, Math.round(node.height() * scaleY)),
+              width: Math.max(40, Math.round(w * scaleX)),
+              height: Math.max(40, Math.round(h * scaleY)),
               rotation: Math.round(node.rotation()),
             });
           }}
-        />
+        >
+          {/* Boxed mode: put outer glow & border BEHIND image so face stays 100% razor-sharp! */}
+          {!layer.cutoutMode && (Number(layer.strokeWidth || 0) > 0 || Number(layer.shadowBlur || 0) > 0) && (
+            <Rect
+              width={w}
+              height={h}
+              cornerRadius={Number(layer.cornerRadius || 0)}
+              fill="rgba(0,0,0,0.01)"
+              stroke={layer.stroke || '#FFF8E1'}
+              strokeWidth={Number(layer.strokeWidth || 0)}
+              shadowColor={layer.shadowColor || '#F5C451'}
+              shadowBlur={Math.min(Number(layer.shadowBlur || 0), 22)}
+              shadowOpacity={Number(layer.shadowBlur || 0) > 0 ? 0.78 : 0}
+            />
+          )}
+          <KonvaImage
+            image={img}
+            width={w}
+            height={h}
+            cornerRadius={layer.cutoutMode ? 0 : Number(layer.cornerRadius || 0)}
+            shadowColor={layer.cutoutMode ? layer.shadowColor || '#F5C451' : undefined}
+            shadowBlur={layer.cutoutMode ? Math.min(Number(layer.shadowBlur || 0), 12) : 0}
+            shadowOpacity={layer.cutoutMode && Number(layer.shadowBlur || 0) > 0 ? 0.65 : 0}
+          />
+        </Group>
       ) : (
         <Group
           ref={shapeRef}
@@ -240,6 +265,8 @@ function HeaderAssetsPreview({ assets, theme, accent }) {
   const [murtiImg] = useImage(assets?.murti_url || '/assets/murti-2026.png', 'anonymous');
 
   const murtiScale = Number(assets?.murti_scale ?? 1);
+  const murtiOffsetX = Number(assets?.murti_offset_x ?? 0);
+  const murtiOffsetY = Number(assets?.murti_offset_y ?? 0);
   const glowColor = theme?.murti_glow_color || '#FFE8A8';
   const glowIntensity = Number(theme?.murti_glow_intensity ?? 55) / 100;
   const glowRadius = Number(theme?.murti_glow_radius ?? 460);
@@ -256,8 +283,8 @@ function HeaderAssetsPreview({ assets, theme, accent }) {
       murtiH = murtiW / ratio;
     }
   }
-  const murtiX = (CANVAS_W - murtiW) / 2;
-  const murtiY = 248 + (820 - murtiH);
+  const murtiX = (CANVAS_W - murtiW) / 2 + murtiOffsetX;
+  const murtiY = 248 + (820 - murtiH) + murtiOffsetY;
 
   return (
     <Group listening={false}>
@@ -338,25 +365,51 @@ function HeaderAssetsPreview({ assets, theme, accent }) {
         />
       )}
 
-      {/* Soft Luminous Halo Glow (Roshni) Centered Behind Ganpati Dada */}
+      {/* Radiant Halo + Bright Golden Roshni Rays — LOCKED to Ganpati Dada's center! */}
       {glowIntensity > 0 && (
-        <Circle
-          x={CANVAS_W / 2}
-          y={658}
-          radius={glowRadius}
-          fillRadialGradientStartPoint={{ x: 0, y: 0 }}
-          fillRadialGradientEndPoint={{ x: 0, y: 0 }}
-          fillRadialGradientStartRadius={20}
-          fillRadialGradientEndRadius={glowRadius}
-          fillRadialGradientColorStops={[
-            0,
-            hexToRgba(glowColor, Math.min(0.95, glowIntensity)),
-            0.42,
-            hexToRgba(glowColor, Math.min(0.55, glowIntensity * 0.42)),
-            1,
-            'rgba(0, 0, 0, 0)',
-          ]}
-        />
+        <Group x={murtiX + murtiW / 2} y={murtiY + murtiH * 0.48} listening={false}>
+          <Circle
+            x={0}
+            y={0}
+            radius={glowRadius * 1.22 * murtiScale}
+            fillRadialGradientStartPoint={{ x: 0, y: 0 }}
+            fillRadialGradientEndPoint={{ x: 0, y: 0 }}
+            fillRadialGradientStartRadius={12}
+            fillRadialGradientEndRadius={glowRadius * 1.22 * murtiScale}
+            fillRadialGradientColorStops={[
+              0,
+              hexToRgba(glowColor, Math.min(1, glowIntensity * 1.35)),
+              0.38,
+              hexToRgba(glowColor, Math.min(0.68, glowIntensity * 0.78)),
+              0.7,
+              hexToRgba(glowColor, Math.min(0.28, glowIntensity * 0.34)),
+              1,
+              'rgba(0, 0, 0, 0)',
+            ]}
+          />
+          {Array.from({ length: 24 }).map((_, i) => {
+            const angle = i * 15;
+            const len = (i % 2 === 0 ? glowRadius * 1.3 : glowRadius * 0.98) * murtiScale;
+            const halfW = (i % 2 === 0 ? 28 : 16) * murtiScale;
+            return (
+              <Path
+                key={i}
+                data={`M0,0 L${len},-${halfW} L${len},${halfW} Z`}
+                rotation={angle}
+                fillLinearGradientStartPoint={{ x: 0, y: 0 }}
+                fillLinearGradientEndPoint={{ x: len, y: 0 }}
+                fillLinearGradientColorStops={[
+                  0,
+                  hexToRgba(glowColor, Math.min(0.76, glowIntensity * 0.92)),
+                  0.52,
+                  hexToRgba(glowColor, Math.min(0.36, glowIntensity * 0.44)),
+                  1,
+                  'rgba(0, 0, 0, 0)',
+                ]}
+              />
+            );
+          })}
+        </Group>
       )}
 
       {/* Large Centered Hero Ganpati Dada Murti */}
@@ -537,17 +590,17 @@ export default function CanvasEditor({
                 <Rect
                   width={CANVAS_W}
                   height={CANVAS_H}
-                  fillRadialGradientStartPoint={{ x: CANVAS_W / 2, y: CANVAS_H * 0.33 }}
-                  fillRadialGradientEndPoint={{ x: CANVAS_W / 2, y: CANVAS_H * 0.33 }}
+                  fillRadialGradientStartPoint={{ x: CANVAS_W / 2, y: CANVAS_H * 0.34 }}
+                  fillRadialGradientEndPoint={{ x: CANVAS_W / 2, y: CANVAS_H * 0.34 }}
                   fillRadialGradientStartRadius={30}
-                  fillRadialGradientEndRadius={680}
+                  fillRadialGradientEndRadius={1280}
                   fillRadialGradientColorStops={[
                     0,
                     theme.glow_color || '#7F1422',
-                    0.52,
+                    0.55,
                     theme.primary_color || '#2A060B',
                     1,
-                    '#1A0306',
+                    darkenHex(theme.primary_color || '#2A060B', 0.48),
                   ]}
                 />
               )}

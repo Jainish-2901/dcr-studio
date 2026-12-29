@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Cake, ChevronDown, Edit2, Plus, RotateCcw, Search, Trash2, Upload, Users } from 'lucide-react';
+import { Cake, ChevronDown, Edit2, Plus, RotateCcw, Search, Sparkles, Trash2, Upload, Users } from 'lucide-react';
 import { api, uploadImageToCloudinary } from '../lib/api';
 import { optimizeCloudinaryUrl } from '../lib/cloudinary';
 import { formatDobGujarati } from '../lib/gujarati';
@@ -78,9 +78,9 @@ export default function Guests() {
         draftForm.photo_url)
   );
 
-  const loadGuests = async () => {
+  const loadGuests = async (forceRefresh = false) => {
     try {
-      const data = await api.get('/api/guests');
+      const data = await api.get('/api/guests', { skipCache: forceRefresh });
       setGuests(data || []);
     } catch (err) {
       toast.error(err.message || 'Failed to load guests.');
@@ -115,6 +115,25 @@ export default function Guests() {
     if (!file) return;
     setCropFile(file);
     e.target.value = '';
+  };
+
+  const handleOpenExistingPhotoInCropper = async () => {
+    if (!activeForm.photo_url) return;
+    setUploading(true);
+    try {
+      const url = activeForm.photo_url.split('?')[0];
+      const resp = await fetch(url, { mode: 'cors' });
+      if (!resp.ok) throw new Error('Could not load existing image.');
+      const blob = await resp.blob();
+      const mime = blob.type || 'image/png';
+      const ext = mime.includes('png') ? 'png' : 'jpg';
+      const existingFile = new File([blob], `existing-guest.${ext}`, { type: mime });
+      setCropFile(existingFile);
+    } catch (err) {
+      toast.error(err.message || 'Could not open existing photo for BG removal.');
+    } finally {
+      setUploading(false);
+    }
   };
 
   const handleCroppedConfirm = async (croppedFile) => {
@@ -156,7 +175,7 @@ export default function Guests() {
         toast.success('Guest added to archive!');
       }
       setModalOpen(false);
-      loadGuests();
+      loadGuests(true);
     } catch (err) {
       toast.error(err.message || 'Failed to save guest.');
     } finally {
@@ -169,7 +188,7 @@ export default function Guests() {
     try {
       await api.delete(`/api/guests/${guest.id}`);
       toast.success('Guest deleted.');
-      loadGuests();
+      loadGuests(true);
     } catch (err) {
       toast.error(err.message || 'Delete failed.');
     }
@@ -367,13 +386,23 @@ export default function Guests() {
                   />
                 </label>
                 {activeForm.photo_url && (
-                  <button
-                    type="button"
-                    onClick={() => updateForm((prev) => ({ ...prev, photo_url: '' }))}
-                    className="btn-danger text-xs py-2"
-                  >
-                    Remove
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleOpenExistingPhotoInCropper}
+                      disabled={uploading}
+                      className="btn-gold text-xs py-2"
+                    >
+                      <Sparkles className="w-3.5 h-3.5" /> Remove BG / Crop
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => updateForm((prev) => ({ ...prev, photo_url: '' }))}
+                      className="btn-danger text-xs py-2"
+                    >
+                      Remove
+                    </button>
+                  </>
                 )}
               </div>
             </div>

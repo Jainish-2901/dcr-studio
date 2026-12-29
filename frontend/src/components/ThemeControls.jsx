@@ -248,11 +248,35 @@ export default function ThemeControls({
             <label className="label-text">Murti Size ({Math.round((assets.murti_scale ?? 1) * 100)}%)</label>
             <input
               type="range"
-              min={0.75}
-              max={1.25}
+              min={0.7}
+              max={1.3}
               step={0.02}
               value={assets.murti_scale ?? 1}
               onChange={(e) => onAssetsChange({ ...assets, murti_scale: Number(e.target.value) })}
+              className="w-full accent-gold-400 mt-2"
+            />
+          </div>
+          <div>
+            <label className="label-text">Murti Up/Down ({assets.murti_offset_y ?? 0}px)</label>
+            <input
+              type="range"
+              min={-160}
+              max={160}
+              step={4}
+              value={assets.murti_offset_y ?? 0}
+              onChange={(e) => onAssetsChange({ ...assets, murti_offset_y: Number(e.target.value) })}
+              className="w-full accent-gold-400 mt-2"
+            />
+          </div>
+          <div>
+            <label className="label-text">Murti Left/Right ({assets.murti_offset_x ?? 0}px)</label>
+            <input
+              type="range"
+              min={-140}
+              max={140}
+              step={4}
+              value={assets.murti_offset_x ?? 0}
+              onChange={(e) => onAssetsChange({ ...assets, murti_offset_x: Number(e.target.value) })}
               className="w-full accent-gold-400 mt-2"
             />
           </div>

@@ -49,15 +49,31 @@ def _hex_to_rgba(hex_color: str, alpha: float) -> str:
         return f"rgba(255, 232, 168, {alpha:.2f})"
 
 
+def _darken_hex(hex_color: str, factor: float = 0.48) -> str:
+    raw = str(hex_color or "#2A060B").strip().lstrip("#")
+    if len(raw) == 3:
+        raw = "".join(c * 2 for c in raw)
+    if len(raw) != 6:
+        return "#120204"
+    try:
+        r = max(0, int(int(raw[0:2], 16) * factor))
+        g = max(0, int(int(raw[2:4], 16) * factor))
+        b = max(0, int(int(raw[4:6], 16) * factor))
+        return f"#{r:02x}{g:02x}{b:02x}"
+    except ValueError:
+        return "#120204"
+
+
 def _build_background_css(theme: dict[str, Any]) -> str:
     mode = theme.get("mode", "radial")
     primary = theme.get("primary_color", "#2A060B")
     glow = theme.get("glow_color", "#7F1422")
+    edge = _darken_hex(primary, 0.48)
     if mode == "solid":
         return f"background: {_escape(primary)};"
     return (
-        f"background: radial-gradient(circle at 50% 33%, {_escape(glow)} 0%, "
-        f"{_escape(primary)} 45%, #120204 100%);"
+        f"background: radial-gradient(circle at 50% 34%, {_escape(glow)} 0%, "
+        f"{_escape(primary)} 58%, {_escape(edge)} 100%);"
     )
 
 
@@ -181,7 +197,7 @@ def _render_layer_html(layer: dict[str, Any], idx: int) -> str:
                 {filter_css}
             ">
                 <img src="{_escape(src)}" crossorigin="anonymous"
-                     style="width: 100%; height: 100%; object-fit: contain; display: block;" />
+                     style="width: 100%; height: 100%; object-fit: contain; object-position: top center; display: block;" />
             </div>
             """
 
@@ -200,7 +216,7 @@ def _render_layer_html(layer: dict[str, Any], idx: int) -> str:
             {border_css} {shadow_css}
         ">
             <img src="{_escape(src)}" crossorigin="anonymous"
-                 style="width: 100%; height: 100%; object-fit: {fit}; display: block;" />
+                 style="width: 100%; height: 100%; object-fit: {fit}; object-position: top center; display: block;" />
         </div>
         """
 
@@ -221,9 +237,13 @@ def build_poster_html(
     murti_glow_intensity = float(theme.get("murti_glow_intensity", 55)) / 100.0
     murti_glow_radius = float(theme.get("murti_glow_radius", 460))
     murti_scale = float(assets.get("murti_scale", 1.0))
+    murti_offset_x = float(assets.get("murti_offset_x", 0))
+    murti_offset_y = float(assets.get("murti_offset_y", 0))
 
-    glow_inner = _hex_to_rgba(murti_glow_color, min(0.95, murti_glow_intensity))
-    glow_mid = _hex_to_rgba(murti_glow_color, min(0.55, murti_glow_intensity * 0.42))
+    glow_inner = _hex_to_rgba(murti_glow_color, min(1.0, murti_glow_intensity * 1.35))
+    glow_mid = _hex_to_rgba(murti_glow_color, min(0.68, murti_glow_intensity * 0.78))
+    ray_color = _hex_to_rgba(murti_glow_color, min(0.75, murti_glow_intensity * 0.90))
+    ray_soft = _hex_to_rgba(murti_glow_color, min(0.32, murti_glow_intensity * 0.40))
 
     # Customizable logo border & glow
     logo_bw = float(assets.get("logo_border_width", 0))
@@ -270,7 +290,7 @@ def build_poster_html(
     )
 
     murti_html = (
-        f'<div class="hero-murti-wrap"><img src="{_escape(murti_url)}" crossorigin="anonymous" class="hero-murti" style="transform:scale({murti_scale});" /></div>'
+        f'<div class="hero-murti-wrap"><img src="{_escape(murti_url)}" crossorigin="anonymous" class="hero-murti" style="transform:translate({murti_offset_x:.0f}px, {murti_offset_y:.0f}px) scale({murti_scale});" /></div>'
         if murti_url
         else ""
     )
@@ -417,11 +437,19 @@ def build_poster_html(
       position: absolute;
       top: 50%;
       left: 50%;
-      transform: translate(-50%, -50%);
-      width: {murti_glow_radius * 2:.0f}px;
-      height: {murti_glow_radius * 2:.0f}px;
+      transform: translate(calc(-50% + {murti_offset_x:.0f}px), calc(-50% + {murti_offset_y:.0f}px)) scale({murti_scale});
+      width: {murti_glow_radius * 2.45:.0f}px;
+      height: {murti_glow_radius * 2.45:.0f}px;
       border-radius: 50%;
-      background: radial-gradient(circle, {glow_inner} 0%, {glow_mid} 42%, transparent 72%);
+      background:
+        repeating-conic-gradient(
+          from 0deg,
+          {ray_color} 0deg 7deg,
+          transparent 7deg 15deg
+        ),
+        radial-gradient(circle, {glow_inner} 0%, {glow_mid} 45%, transparent 74%);
+      -webkit-mask-image: radial-gradient(circle, rgba(0,0,0,1) 0%, rgba(0,0,0,0.85) 54%, transparent 78%);
+      mask-image: radial-gradient(circle, rgba(0,0,0,1) 0%, rgba(0,0,0,0.85) 54%, transparent 78%);
       z-index: -1;
       pointer-events: none;
     }}

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { CalendarHeart, ChevronDown, Download, Edit2, Edit3, ExternalLink, Plus, RotateCcw, Search, Send, Trash2 } from 'lucide-react';
+import { ArrowUpDown, CalendarHeart, ChevronDown, Download, Edit2, Edit3, ExternalLink, FileSpreadsheet, FileText, Plus, RotateCcw, Search, Send, Trash2 } from 'lucide-react';
 import { api } from '../lib/api';
 import { getCloudinaryDownloadUrl, optimizeCloudinaryUrl } from '../lib/cloudinary';
 import { AARTI_SLOTS, formatDateGujarati, formatTimeGujarati } from '../lib/gujarati';
@@ -50,6 +50,7 @@ export default function Visits() {
     'dcr_visits_year',
     String(new Date().getFullYear())
   );
+  const [sortOrder, setSortOrder] = usePersistedState('dcr_visits_sort', 'desc'); // 'desc' | 'asc'
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
@@ -99,9 +100,123 @@ export default function Visits() {
   }, [guests, guestSearch]);
 
   const filteredVisits = useMemo(() => {
-    if (selectedYear === 'all') return visits;
-    return visits.filter((v) => String(v.festival_year) === String(selectedYear));
-  }, [visits, selectedYear]);
+    const base =
+      selectedYear === 'all'
+        ? [...visits]
+        : visits.filter((v) => String(v.festival_year) === String(selectedYear));
+
+    base.sort((a, b) => {
+      const dateA = `${a.visit_date || ''} ${a.visit_time || ''}`;
+      const dateB = `${b.visit_date || ''} ${b.visit_time || ''}`;
+      return sortOrder === 'asc' ? dateA.localeCompare(dateB) : dateB.localeCompare(dateA);
+    });
+    return base;
+  }, [visits, selectedYear, sortOrder]);
+
+  const handleExportExcel = () => {
+    if (!filteredVisits.length) {
+      toast.error('No visits to export.');
+      return;
+    }
+    const headers = [
+      'Sr No',
+      'Festival Year',
+      'Date',
+      'Time',
+      'Aarti Slot',
+      'Guest Name (Gujarati)',
+      'Guest Name (English)',
+      'Role (Gujarati)',
+      'Poster Status',
+    ];
+    const escapeCsv = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+    const rows = filteredVisits.map((v, i) => [
+      i + 1,
+      v.festival_year || '',
+      v.visit_date || '',
+      v.visit_time || '',
+      v.aarti_slot || '',
+      v.guests?.name_gujarati || '',
+      v.guests?.name_english || '',
+      v.guests?.role_gujarati || '',
+      v.generated_poster_url ? 'Ready' : 'Draft',
+    ]);
+    // UTF-8 BOM ensures Excel opens Gujarati script cleanly without garbled text
+    const csv = '\uFEFF' + [headers, ...rows].map((r) => r.map(escapeCsv).join(',')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `dcr-visits-${selectedYear}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+    toast.success('Exported visit list for Excel (CSV)!');
+  };
+
+  const handleExportPdf = () => {
+    if (!filteredVisits.length) {
+      toast.error('No visits to export.');
+      return;
+    }
+    const esc = (s) =>
+      String(s ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    const rowsHtml = filteredVisits
+      .map(
+        (v, i) => `
+        <tr>
+          <td>${i + 1}</td>
+          <td>${esc(formatDateGujarati(v.visit_date))}</td>
+          <td>${esc(formatTimeGujarati(v.visit_time))}</td>
+          <td>${esc(v.aarti_slot)}</td>
+          <td><strong>${esc(v.guests?.name_gujarati || '')}</strong><br/><span style="color:#666;font-size:11px;">${esc(v.guests?.name_english || '')}</span></td>
+          <td>${esc(v.guests?.role_gujarati || '')}</td>
+          <td>${v.generated_poster_url ? 'Ready' : 'Draft'}</td>
+        </tr>`
+      )
+      .join('');
+
+    const html = `<!doctype html>
+<html lang="gu">
+<head>
+  <meta charset="UTF-8" />
+  <title>DCR Studio — Visit List (${esc(selectedYear)})</title>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Gujarati:wght@400;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body { font-family: 'Noto Sans Gujarati', sans-serif; padding: 24px; color: #1f0a0d; }
+    h1 { margin: 0; color: #5c101c; font-size: 22px; }
+    p { margin: 4px 0 18px; color: #555; font-size: 13px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { border: 1px solid #d4b886; padding: 8px 10px; text-align: left; vertical-align: top; }
+    th { background: #3b0912; color: #ffe08a; font-weight: 700; }
+    tr:nth-child(even) { background: #faf4ea; }
+    @media print { button { display: none; } }
+  </style>
+</head>
+<body>
+  <button onclick="window.print()" style="float:right;padding:8px 14px;background:#3b0912;color:#ffe08a;border:none;border-radius:8px;cursor:pointer;font-weight:bold;">Print / Save PDF</button>
+  <h1>ડબગરવાડ ચા રાજા — અતિથિ વિશેષ યાદી (${esc(selectedYear === 'all' ? 'All Years' : selectedYear)})</h1>
+  <p>Total Visits: ${filteredVisits.length} • Sorted by Date (${sortOrder === 'asc' ? 'Oldest First' : 'Newest First'}) • Generated by DCR Studio</p>
+  <table>
+    <thead>
+      <tr><th>#</th><th>Date</th><th>Time</th><th>Aarti</th><th>Guest Name</th><th>Role</th><th>Status</th></tr>
+    </thead>
+    <tbody>${rowsHtml}</tbody>
+  </table>
+</body>
+</html>`;
+
+    const win = window.open('', '_blank');
+    if (!win) {
+      toast.error('Please allow pop-ups to export PDF.');
+      return;
+    }
+    win.document.write(html);
+    win.document.close();
+    win.focus();
+  };
 
   useEffect(() => {
     setPage(1);
@@ -227,14 +342,41 @@ export default function Visits() {
         </button>
       </div>
 
-      {/* Right-aligned Calendar Year Selector + Count */}
+      {/* Right-aligned Calendar Year Selector + Sort + Export (Excel/PDF) */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-xs text-amber-100/70">
           Showing <strong className="text-gold-200">{filteredVisits.length}</strong> visit story(ies)
           {selectedYear === 'all' ? ' across all years' : ` for ${selectedYear}`}
         </p>
 
-        <YearPicker value={selectedYear} onChange={setSelectedYear} allowAll />
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setSortOrder((s) => (s === 'desc' ? 'asc' : 'desc'))}
+            className="btn-outline text-xs py-2 px-3"
+            title="Toggle date sort order"
+          >
+            <ArrowUpDown className="w-3.5 h-3.5" />
+            {sortOrder === 'asc' ? 'Date: Old → New' : 'Date: New → Old'}
+          </button>
+          <button
+            type="button"
+            onClick={handleExportExcel}
+            className="btn-outline text-xs py-2 px-3"
+            title="Export list to Excel (CSV)"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-300" /> Excel
+          </button>
+          <button
+            type="button"
+            onClick={handleExportPdf}
+            className="btn-outline text-xs py-2 px-3"
+            title="Export printable PDF list"
+          >
+            <FileText className="w-3.5 h-3.5 text-gold-300" /> PDF
+          </button>
+          <YearPicker value={selectedYear} onChange={setSelectedYear} allowAll />
+        </div>
       </div>
 
       {loading ? (

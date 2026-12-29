@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Crop, RotateCcw, ZoomIn } from 'lucide-react';
+import toast from 'react-hot-toast';
+import { Crop, RotateCcw, Sparkles, ZoomIn } from 'lucide-react';
 import Modal from './Modal';
 
 // Output resolution for crisp 3:4 portrait quality (no quality compromise)
@@ -11,19 +12,23 @@ const PREVIEW_H = 360; // exact 3:4 preview box
 export default function ImageCropModal({ open, file, onCancel, onConfirm }) {
   const [imgSrc, setImgSrc] = useState('');
   const [imgEl, setImgEl] = useState(null);
+  const [activeFile, setActiveFile] = useState(null);
+  const [bgRemoved, setBgRemoved] = useState(false);
+  const [removingBg, setRemovingBg] = useState(false);
+  const [bgProgress, setBgProgress] = useState(0);
   const [zoom, setZoom] = useState(1);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const [busy, setBusy] = useState(false);
 
   const dragRef = useRef({ active: false, startX: 0, startY: 0, origX: 0, origY: 0 });
+  const objectUrlRef = useRef('');
 
-  useEffect(() => {
-    if (!file || !open) {
-      setImgSrc('');
-      setImgEl(null);
-      return;
-    }
-    const url = URL.createObjectURL(file);
+  const loadSourceFile = (sourceFile, isCutout = false) => {
+    if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
+    const url = URL.createObjectURL(sourceFile);
+    objectUrlRef.current = url;
+    setActiveFile(sourceFile);
+    setBgRemoved(isCutout);
     setImgSrc(url);
     setZoom(1);
     setOffset({ x: 0, y: 0 });
@@ -31,18 +36,82 @@ export default function ImageCropModal({ open, file, onCancel, onConfirm }) {
     const img = new Image();
     img.onload = () => setImgEl(img);
     img.src = url;
+  };
 
-    return () => URL.revokeObjectURL(url);
+  useEffect(() => {
+    if (!file || !open) {
+      if (objectUrlRef.current) {
+        URL.revokeObjectURL(objectUrlRef.current);
+        objectUrlRef.current = '';
+      }
+      setImgSrc('');
+      setImgEl(null);
+      setActiveFile(null);
+      setBgRemoved(false);
+      setBgProgress(0);
+      return;
+    }
+    loadSourceFile(file, false);
+
+    return () => {
+      if (objectUrlRef.current) {
+        URL.revokeObjectURL(objectUrlRef.current);
+        objectUrlRef.current = '';
+      }
+    };
   }, [file, open]);
 
-  // Compute base cover scale so image always fills 3:4 frame completely
+  // Client-side browser AI background removal -> clean transparent PNG Blob (zero server RAM!)
+  const handleRemoveBackground = async () => {
+    if (!activeFile) return;
+    setRemovingBg(true);
+    setBgProgress(5);
+    try {
+      const { removeBackground } = await import('@imgly/background-removal');
+      const resultBlob = await removeBackground(activeFile, {
+        // isnet_fp16: ~2x faster than default fp32 while keeping clothing/coat edges sharp
+        model: 'isnet_fp16',
+        output: {
+          format: 'image/png',
+          quality: 1.0,
+        },
+        progress: (_key, current, total) => {
+          if (total > 0) {
+            setBgProgress(Math.min(99, Math.round((current / total) * 100)));
+          }
+        },
+      });
+      const pngFile = new File([resultBlob], `guest-cutout-${Date.now()}.png`, {
+        type: 'image/png',
+      });
+      loadSourceFile(pngFile, true);
+      toast.success('Background removed! Clean transparent PNG ready.');
+    } catch (err) {
+      toast.error(err?.message || 'Background removal failed. Please try another photo.');
+    } finally {
+      setRemovingBg(false);
+      setBgProgress(0);
+    }
+  };
+
+  // Compute base cover scale so image always fills 3:4 frame cleanly
   const getBaseScale = () => {
     if (!imgEl) return 1;
+    if (bgRemoved) {
+      // Fit cutout cleanly so head/shoulders are never cropped
+      return Math.min(PREVIEW_W / imgEl.naturalWidth, PREVIEW_H / imgEl.naturalHeight);
+    }
     return Math.max(PREVIEW_W / imgEl.naturalWidth, PREVIEW_H / imgEl.naturalHeight);
   };
 
   const clampOffset = (nextX, nextY, nextZoom) => {
     if (!imgEl) return { x: 0, y: 0 };
+    if (bgRemoved) {
+      return {
+        x: Math.max(-140, Math.min(140, nextX)),
+        y: Math.max(-140, Math.min(140, nextY)),
+      };
+    }
     const totalScale = getBaseScale() * nextZoom;
     const dispW = imgEl.naturalWidth * totalScale;
     const dispH = imgEl.naturalHeight * totalScale;
@@ -83,7 +152,7 @@ export default function ImageCropModal({ open, file, onCancel, onConfirm }) {
   };
 
   const handleApplyCrop = async () => {
-    if (!imgEl || !file) return;
+    if (!imgEl || !activeFile) return;
     setBusy(true);
     try {
       const canvas = document.createElement('canvas');
@@ -93,7 +162,6 @@ export default function ImageCropModal({ open, file, onCancel, onConfirm }) {
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
 
-      // Map preview coordinates to high-resolution 900x1200 output canvas
       const ratio = OUTPUT_W / PREVIEW_W;
       const totalScale = getBaseScale() * zoom * ratio;
       const drawW = imgEl.naturalWidth * totalScale;
@@ -101,7 +169,11 @@ export default function ImageCropModal({ open, file, onCancel, onConfirm }) {
       const drawX = (OUTPUT_W - drawW) / 2 + offset.x * ratio;
       const drawY = (OUTPUT_H - drawH) / 2 + offset.y * ratio;
 
-      const isPng = file.type === 'image/png' || file.name.toLowerCase().endsWith('.png');
+      const isPng =
+        bgRemoved ||
+        activeFile.type === 'image/png' ||
+        activeFile.name.toLowerCase().endsWith('.png');
+
       if (isPng) {
         ctx.clearRect(0, 0, OUTPUT_W, OUTPUT_H);
       } else {
@@ -117,11 +189,7 @@ export default function ImageCropModal({ open, file, onCancel, onConfirm }) {
       const blob = await new Promise((resolve) => canvas.toBlob(resolve, mime, quality));
       if (!blob) throw new Error('Could not export cropped image.');
 
-      const croppedFile = new File(
-        [blob],
-        `guest-3x4-${Date.now()}.${ext}`,
-        { type: mime }
-      );
+      const croppedFile = new File([blob], `guest-3x4-${Date.now()}.${ext}`, { type: mime });
       await onConfirm(croppedFile);
     } finally {
       setBusy(false);
@@ -133,20 +201,50 @@ export default function ImageCropModal({ open, file, onCancel, onConfirm }) {
   const displayH = imgEl ? imgEl.naturalHeight * baseScale * zoom : PREVIEW_H;
 
   return (
-    <Modal open={open} title="Crop Photo (3:4 Portrait HD)" onClose={onCancel} maxWidth="max-w-md">
+    <Modal open={open} title="Crop & Remove BG (3:4 PNG)" onClose={onCancel} maxWidth="max-w-md">
       <div className="space-y-4 flex flex-col items-center">
         <p className="text-xs text-amber-100/70 text-center">
-          Drag to adjust position and zoom. Exported in crisp <strong>900×1200 (3:4)</strong> HD quality.
+          Click <strong>Remove BG (PNG)</strong> to cut out the person right in your browser (Blob → crisp transparent PNG).
         </p>
 
-        {/* 3:4 Crop Viewport */}
+        {/* Remove Background Action Bar */}
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleRemoveBackground}
+            disabled={removingBg || busy || !activeFile}
+            className="btn-gold text-xs py-2 px-3.5"
+          >
+            <Sparkles className={`w-3.5 h-3.5 ${removingBg ? 'animate-spin' : ''}`} />
+            {removingBg ? `Removing BG... ${bgProgress}%` : bgRemoved ? 'Re-run Remove BG' : 'Remove BG (PNG)'}
+          </button>
+          {bgRemoved && file && (
+            <button
+              type="button"
+              onClick={() => loadSourceFile(file, false)}
+              className="btn-outline text-xs py-2 px-3"
+            >
+              Original
+            </button>
+          )}
+        </div>
+
+        {/* 3:4 Crop Viewport with checkerboard background for transparent PNG preview */}
         <div
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
-          className="relative overflow-hidden rounded-xl border-2 border-gold-400/70 bg-black/70 shadow-2xl cursor-grab active:cursor-grabbing select-none touch-none"
-          style={{ width: PREVIEW_W, height: PREVIEW_H }}
+          className="relative overflow-hidden rounded-xl border-2 border-gold-400/70 shadow-2xl cursor-grab active:cursor-grabbing select-none touch-none"
+          style={{
+            width: PREVIEW_W,
+            height: PREVIEW_H,
+            backgroundColor: '#1a0509',
+            backgroundImage:
+              'linear-gradient(45deg, rgba(255,255,255,0.08) 25%, transparent 25%), linear-gradient(-45deg, rgba(255,255,255,0.08) 25%, transparent 25%), linear-gradient(45deg, transparent 75%, rgba(255,255,255,0.08) 75%), linear-gradient(-45deg, transparent 75%, rgba(255,255,255,0.08) 75%)',
+            backgroundSize: '20px 20px',
+            backgroundPosition: '0 0, 0 10px, 10px -10px, -10px 0px',
+          }}
         >
           {imgSrc && (
             <img
@@ -161,13 +259,6 @@ export default function ImageCropModal({ open, file, onCancel, onConfirm }) {
               }}
             />
           )}
-          {/* Subtle rule-of-thirds grid */}
-          <div className="pointer-events-none absolute inset-0 border border-white/25">
-            <div className="absolute left-1/3 top-0 bottom-0 w-px bg-white/15" />
-            <div className="absolute left-2/3 top-0 bottom-0 w-px bg-white/15" />
-            <div className="absolute top-1/3 left-0 right-0 h-px bg-white/15" />
-            <div className="absolute top-2/3 left-0 right-0 h-px bg-white/15" />
-          </div>
         </div>
 
         {/* Zoom Slider */}
@@ -175,7 +266,7 @@ export default function ImageCropModal({ open, file, onCancel, onConfirm }) {
           <ZoomIn className="w-4 h-4 text-gold-300 shrink-0" />
           <input
             type="range"
-            min={1}
+            min={bgRemoved ? 0.6 : 1}
             max={3}
             step={0.02}
             value={zoom}
@@ -199,9 +290,14 @@ export default function ImageCropModal({ open, file, onCancel, onConfirm }) {
           <button type="button" onClick={onCancel} className="btn-outline text-xs">
             Cancel
           </button>
-          <button type="button" onClick={handleApplyCrop} disabled={busy || !imgEl} className="btn-gold text-xs">
+          <button
+            type="button"
+            onClick={handleApplyCrop}
+            disabled={busy || removingBg || !imgEl}
+            className="btn-gold text-xs"
+          >
             <Crop className="w-3.5 h-3.5" />
-            {busy ? 'Uploading HD...' : 'Crop & Upload 3:4'}
+            {busy ? 'Uploading HD...' : bgRemoved ? 'Upload Transparent PNG' : 'Crop & Upload 3:4'}
           </button>
         </div>
       </div>
