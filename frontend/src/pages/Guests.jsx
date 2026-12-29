@@ -1,9 +1,15 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Cake, Edit2, Plus, Search, Trash2, Upload, Users } from 'lucide-react';
+import { Cake, Edit2, Plus, RotateCcw, Search, Trash2, Upload, Users } from 'lucide-react';
 import { api, uploadImageToCloudinary } from '../lib/api';
+import { optimizeCloudinaryUrl } from '../lib/cloudinary';
 import { formatDateGujarati } from '../lib/gujarati';
+import { usePersistedState } from '../lib/usePersistedState';
 import Modal from '../components/Modal';
+import Pagination from '../components/Pagination';
+import ImageCropModal from '../components/ImageCropModal';
+
+const PAGE_SIZE = 10;
 
 const EMPTY_GUEST = {
   name_gujarati: '',
@@ -13,15 +19,56 @@ const EMPTY_GUEST = {
   photo_url: '',
 };
 
+function getBirthdayStatus(dobStr) {
+  if (!dobStr) return null;
+  const parts = String(dobStr).slice(0, 10).split('-').map(Number);
+  if (parts.length !== 3 || parts.some(Number.isNaN)) return null;
+  const [, month, day] = parts;
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  let next = new Date(now.getFullYear(), month - 1, day);
+  if (next < today) {
+    next = new Date(now.getFullYear() + 1, month - 1, day);
+  }
+  const diffDays = Math.round((next - today) / (1000 * 60 * 60 * 24));
+  if (diffDays === 0) return { label: '🎂 TODAY', tone: 'bg-pink-500/25 text-pink-200 border-pink-400/40' };
+  if (diffDays === 1) return { label: '⏳ TOMORROW', tone: 'bg-gold-400/25 text-gold-200 border-gold-400/40' };
+  if (diffDays <= 30) return { label: `In ${diffDays}d`, tone: 'bg-emerald-500/20 text-emerald-200 border-emerald-400/30' };
+  return { label: `In ${diffDays}d`, tone: 'bg-white/10 text-amber-100/70 border-white/10' };
+}
+
 export default function Guests() {
   const [guests, setGuests] = useState([]);
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = usePersistedState('dcr_guests_search', '');
+  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
-  const [form, setForm] = useState(EMPTY_GUEST);
+
+  // Persisted draft for "Add Guest" so work is never lost on tab/page change or refresh
+  const [draftForm, setDraftForm] = usePersistedState('dcr_draft_guest_form', EMPTY_GUEST);
+  const [editForm, setEditForm] = useState(EMPTY_GUEST);
+
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [cropFile, setCropFile] = useState(null);
+
+  const activeForm = editing ? editForm : draftForm;
+  const updateForm = (updater) => {
+    if (editing) {
+      setEditForm((prev) => (typeof updater === 'function' ? updater(prev) : updater));
+    } else {
+      setDraftForm((prev) => (typeof updater === 'function' ? updater(prev) : updater));
+    }
+  };
+
+  const hasDraft = Boolean(
+    !editing &&
+      (draftForm.name_gujarati?.trim() ||
+        draftForm.name_english?.trim() ||
+        draftForm.dob ||
+        draftForm.photo_url)
+  );
 
   const loadGuests = async () => {
     try {
@@ -40,13 +87,12 @@ export default function Guests() {
 
   const openCreate = () => {
     setEditing(null);
-    setForm(EMPTY_GUEST);
     setModalOpen(true);
   };
 
   const openEdit = (guest) => {
     setEditing(guest);
-    setForm({
+    setEditForm({
       name_gujarati: guest.name_gujarati || '',
       name_english: guest.name_english || '',
       role_gujarati: guest.role_gujarati || 'અતિથિ વિશેષ',
@@ -56,14 +102,20 @@ export default function Guests() {
     setModalOpen(true);
   };
 
-  const handlePhotoUpload = async (e) => {
+  const handlePhotoUpload = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setCropFile(file);
+    e.target.value = '';
+  };
+
+  const handleCroppedConfirm = async (croppedFile) => {
     setUploading(true);
     try {
-      const res = await uploadImageToCloudinary(file, 'guests');
-      setForm((prev) => ({ ...prev, photo_url: res.url }));
-      toast.success('Guest photo uploaded to Cloudinary!');
+      const res = await uploadImageToCloudinary(croppedFile, 'guests');
+      updateForm((prev) => ({ ...prev, photo_url: res.url }));
+      setCropFile(null);
+      toast.success('3:4 HD photo cropped & uploaded to Cloudinary!');
     } catch (err) {
       toast.error(err.message || 'Upload failed.');
     } finally {
@@ -73,21 +125,22 @@ export default function Guests() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!form.name_gujarati.trim() || !form.name_english.trim()) {
+    if (!activeForm.name_gujarati.trim() || !activeForm.name_english.trim()) {
       toast.error('Both Gujarati and English names are required.');
       return;
     }
     setSaving(true);
     try {
       const payload = {
-        ...form,
-        dob: form.dob || null,
+        ...activeForm,
+        dob: activeForm.dob || null,
       };
       if (editing) {
         await api.put(`/api/guests/${editing.id}`, payload);
         toast.success('Guest updated!');
       } else {
         await api.post('/api/guests', payload);
+        setDraftForm(EMPTY_GUEST);
         toast.success('Guest added to archive!');
       }
       setModalOpen(false);
@@ -110,15 +163,24 @@ export default function Guests() {
     }
   };
 
-  const filtered = guests.filter((g) => {
+  const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      g.name_gujarati?.toLowerCase().includes(q) ||
-      g.name_english?.toLowerCase().includes(q) ||
-      g.role_gujarati?.toLowerCase().includes(q)
+    if (!q) return guests;
+    return guests.filter(
+      (g) =>
+        g.name_gujarati?.toLowerCase().includes(q) ||
+        g.name_english?.toLowerCase().includes(q) ||
+        g.role_gujarati?.toLowerCase().includes(q)
     );
-  });
+  }, [guests, search]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [search]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const paginatedGuests = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
   return (
     <div className="space-y-6">
@@ -128,22 +190,28 @@ export default function Guests() {
             <Users className="w-6 h-6" /> Celebrity Guest Master Archive
           </h1>
           <p className="text-sm text-amber-100/70">
-            Store both Gujarati & English names so Gemini Search grounding finds accurate songs/movies.
+            Store both Gujarati &amp; English names so Gemini Search grounding finds accurate songs/movies.
           </p>
         </div>
         <button onClick={openCreate} className="btn-gold">
-          <Plus className="w-4 h-4" /> Add Guest
+          <Plus className="w-4 h-4" />
+          {hasDraft ? 'Resume Add Guest Draft' : 'Add Guest'}
         </button>
       </div>
 
-      <div className="relative max-w-md">
-        <Search className="w-4 h-4 text-gold-300/60 absolute left-3.5 top-1/2 -translate-y-1/2" />
-        <input
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search Gujarati or English name..."
-          className="input-field pl-10 text-sm"
-        />
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="relative max-w-md w-full">
+          <Search className="w-4 h-4 text-gold-300/60 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search Gujarati or English name..."
+            className="input-field pl-10 text-sm"
+          />
+        </div>
+        <span className="text-xs text-amber-100/65">
+          Total: <strong className="text-gold-200">{filtered.length}</strong> guest(s)
+        </span>
       </div>
 
       {loading ? (
@@ -153,85 +221,134 @@ export default function Guests() {
           No guests found. Click &ldquo;Add Guest&rdquo; to create your first entry.
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filtered.map((g) => (
-            <div key={g.id} className="glass-panel p-4 flex flex-col gap-3">
-              <div className="flex items-center gap-3.5">
-                {g.photo_url ? (
-                  <img
-                    src={g.photo_url}
-                    alt={g.name_english}
-                    className="w-16 h-16 rounded-2xl object-cover border-2 border-gold-400/40 shrink-0"
-                  />
-                ) : (
-                  <div className="w-16 h-16 rounded-2xl bg-gold-400/15 border border-gold-400/30 flex items-center justify-center text-gold-300 text-xl font-bold shrink-0">
-                    {(g.name_english || 'G')[0]}
+        <>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {paginatedGuests.map((g) => {
+              const bdayStatus = getBirthdayStatus(g.dob);
+              return (
+                <div key={g.id} className="glass-panel p-4 flex flex-col gap-3 hover:border-gold-400/35 transition-colors">
+                  <div className="flex items-center gap-3.5">
+                    {g.photo_url ? (
+                      <img
+                        src={optimizeCloudinaryUrl(g.photo_url, 220)}
+                        alt={g.name_english}
+                        loading="lazy"
+                        className="w-14 aspect-[3/4] rounded-xl object-cover border-2 border-gold-400/40 shrink-0"
+                      />
+                    ) : (
+                      <div className="w-14 aspect-[3/4] rounded-xl bg-gold-400/15 border border-gold-400/30 flex items-center justify-center text-gold-300 text-xl font-bold shrink-0">
+                        {(g.name_english || 'G')[0]}
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="font-bold text-base text-amber-50 truncate">{g.name_gujarati}</p>
+                        {bdayStatus && (
+                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${bdayStatus.tone}`}>
+                            {bdayStatus.label}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-amber-100/65 truncate">{g.name_english}</p>
+                      <p className="text-xs text-gold-300/90 mt-0.5 truncate">{g.role_gujarati}</p>
+                    </div>
                   </div>
-                )}
-                <div className="min-w-0 flex-1">
-                  <p className="font-bold text-base text-amber-50 truncate">{g.name_gujarati}</p>
-                  <p className="text-xs text-amber-100/65 truncate">{g.name_english}</p>
-                  <p className="text-xs text-gold-300/90 mt-0.5 truncate">{g.role_gujarati}</p>
-                </div>
-              </div>
 
-              <div className="flex items-center justify-between pt-2 border-t border-gold-400/10 text-xs">
-                <span className="text-amber-100/70 flex items-center gap-1.5">
-                  <Cake className="w-3.5 h-3.5 text-gold-300/80" />
-                  {g.dob ? formatDateGujarati(g.dob) : 'DOB not set'}
-                </span>
-                <div className="flex items-center gap-1.5">
-                  <button onClick={() => openEdit(g)} className="p-1.5 rounded-lg hover:bg-white/10 text-gold-200">
-                    <Edit2 className="w-3.5 h-3.5" />
-                  </button>
-                  <button onClick={() => handleDelete(g)} className="p-1.5 rounded-lg hover:bg-red-500/20 text-red-300">
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                  <div className="flex items-center justify-between pt-2 border-t border-gold-400/10 text-xs">
+                    <span className="text-amber-100/70 flex items-center gap-1.5">
+                      <Cake className="w-3.5 h-3.5 text-gold-300/80" />
+                      {g.dob ? formatDateGujarati(g.dob) : 'DOB not set'}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        onClick={() => openEdit(g)}
+                        title="Edit Guest"
+                        className="p-1.5 rounded-lg hover:bg-white/10 text-gold-200"
+                      >
+                        <Edit2 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        onClick={() => handleDelete(g)}
+                        title="Delete Guest"
+                        className="p-1.5 rounded-lg hover:bg-red-500/20 text-red-300"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
                 </div>
-              </div>
-            </div>
-          ))}
-        </div>
+              );
+            })}
+          </div>
+
+          <Pagination
+            page={safePage}
+            pageSize={PAGE_SIZE}
+            totalItems={filtered.length}
+            onPageChange={setPage}
+          />
+        </>
       )}
 
       <Modal
         open={modalOpen}
         title={editing ? 'Edit Guest' : 'Add Celebrity Guest'}
         onClose={() => setModalOpen(false)}
+        maxWidth="max-w-2xl"
       >
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="flex items-center gap-4">
-            {form.photo_url ? (
+        <form onSubmit={handleSubmit} className="space-y-5">
+          {/* Top Centered Photo Upload Card */}
+          <div className="flex flex-col sm:flex-row items-center gap-4 p-4 rounded-xl bg-black/30 border border-gold-400/20">
+            {activeForm.photo_url ? (
               <img
-                src={form.photo_url}
+                src={activeForm.photo_url}
                 alt="Preview"
-                className="w-16 h-16 rounded-2xl object-cover border border-gold-400/40"
+                className="w-24 aspect-[3/4] rounded-xl object-cover border-2 border-gold-400/50 shadow-lg shrink-0"
               />
             ) : (
-              <div className="w-16 h-16 rounded-2xl bg-black/40 border border-dashed border-gold-400/30 flex items-center justify-center text-xs text-gold-300/60">
-                Photo
+              <div className="w-24 aspect-[3/4] rounded-xl bg-black/40 border-2 border-dashed border-gold-400/30 flex flex-col items-center justify-center text-xs text-gold-300/60 shrink-0">
+                <Upload className="w-5 h-5 mb-1 opacity-70" />
+                3:4 Photo
               </div>
             )}
-            <label className="btn-outline text-xs cursor-pointer">
-              <Upload className="w-4 h-4" />
-              {uploading ? 'Uploading...' : 'Upload Photo (Cloudinary)'}
-              <input
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                className="hidden"
-                onChange={handlePhotoUpload}
-                disabled={uploading}
-              />
-            </label>
+            <div className="flex-1 text-center sm:text-left space-y-2">
+              <p className="text-sm font-semibold text-amber-50">Guest Portrait Photo</p>
+              <p className="text-[11px] text-amber-100/60">
+                JPEG, PNG, or WebP (max 5 MB). Saved securely in Cloudinary.
+              </p>
+              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+                <label className="btn-outline text-xs py-2 cursor-pointer">
+                  <Upload className="w-3.5 h-3.5" />
+                  {uploading ? 'Uploading...' : activeForm.photo_url ? 'Change Photo' : 'Upload Photo'}
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="hidden"
+                    onChange={handlePhotoUpload}
+                    disabled={uploading}
+                  />
+                </label>
+                {activeForm.photo_url && (
+                  <button
+                    type="button"
+                    onClick={() => updateForm((prev) => ({ ...prev, photo_url: '' }))}
+                    className="btn-danger text-xs py-2"
+                  >
+                    Remove
+                  </button>
+                )}
+              </div>
+            </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {/* Balanced 2-Column Fields */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="label-text">Name (Gujarati) *</label>
               <input
                 required
-                value={form.name_gujarati}
-                onChange={(e) => setForm({ ...form, name_gujarati: e.target.value })}
+                value={activeForm.name_gujarati}
+                onChange={(e) => updateForm({ ...activeForm, name_gujarati: e.target.value })}
                 placeholder="e.g. કિંજલ દવે"
                 className="input-field text-sm"
               />
@@ -240,20 +357,17 @@ export default function Guests() {
               <label className="label-text">Name (English — for AI Search) *</label>
               <input
                 required
-                value={form.name_english}
-                onChange={(e) => setForm({ ...form, name_english: e.target.value })}
+                value={activeForm.name_english}
+                onChange={(e) => updateForm({ ...activeForm, name_english: e.target.value })}
                 placeholder="e.g. Kinjal Dave"
                 className="input-field text-sm"
               />
             </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="label-text">Role / Designation (Gujarati)</label>
               <input
-                value={form.role_gujarati}
-                onChange={(e) => setForm({ ...form, role_gujarati: e.target.value })}
+                value={activeForm.role_gujarati}
+                onChange={(e) => updateForm({ ...activeForm, role_gujarati: e.target.value })}
                 placeholder="e.g. સુપ્રસિદ્ધ લોકગાયિકા"
                 className="input-field text-sm"
               />
@@ -262,23 +376,46 @@ export default function Guests() {
               <label className="label-text">Date of Birth</label>
               <input
                 type="date"
-                value={form.dob}
-                onChange={(e) => setForm({ ...form, dob: e.target.value })}
+                value={activeForm.dob}
+                onChange={(e) => updateForm({ ...activeForm, dob: e.target.value })}
                 className="input-field text-sm"
               />
             </div>
           </div>
 
-          <div className="flex justify-end gap-2 pt-2">
-            <button type="button" onClick={() => setModalOpen(false)} className="btn-outline">
-              Cancel
-            </button>
-            <button type="submit" disabled={saving} className="btn-gold">
-              {saving ? 'Saving...' : editing ? 'Update Guest' : 'Save Guest'}
-            </button>
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-gold-400/15">
+            {!editing ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setDraftForm(EMPTY_GUEST);
+                  toast('Draft cleared.');
+                }}
+                className="text-xs text-amber-100/65 hover:text-gold-200 inline-flex items-center gap-1"
+              >
+                <RotateCcw className="w-3.5 h-3.5" /> Clear Draft
+              </button>
+            ) : (
+              <span />
+            )}
+            <div className="flex items-center gap-2">
+              <button type="button" onClick={() => setModalOpen(false)} className="btn-outline">
+                Close
+              </button>
+              <button type="submit" disabled={saving || uploading} className="btn-gold">
+                {saving ? 'Saving...' : editing ? 'Update Guest' : 'Save Guest'}
+              </button>
+            </div>
           </div>
         </form>
       </Modal>
+
+      <ImageCropModal
+        open={Boolean(cropFile)}
+        file={cropFile}
+        onCancel={() => setCropFile(null)}
+        onConfirm={handleCroppedConfirm}
+      />
     </div>
   );
 }

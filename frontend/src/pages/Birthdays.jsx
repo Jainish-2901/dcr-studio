@@ -1,14 +1,20 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { Cake, Edit3, RefreshCw, Send, Sparkles } from 'lucide-react';
+import { Cake, CheckCircle2, Clock, Edit3, RefreshCw, Send, Sparkles } from 'lucide-react';
 import { api } from '../lib/api';
+import { optimizeCloudinaryUrl } from '../lib/cloudinary';
 import { formatDateGujarati } from '../lib/gujarati';
+import { usePersistedState } from '../lib/usePersistedState';
 import Modal from '../components/Modal';
+import Pagination from '../components/Pagination';
+
+const PAGE_SIZE = 10;
 
 export default function Birthdays() {
   const [data, setData] = useState({ today: [], tomorrow: [], upcoming: [], all: [], year: 2026 });
-  const [tab, setTab] = useState('upcoming'); // 'today' | 'upcoming' | 'all'
+  const [tab, setTab] = usePersistedState('dcr_birthdays_tab', 'upcoming');
+  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
 
   const [wishModalGuest, setWishModalGuest] = useState(null);
@@ -30,6 +36,10 @@ export default function Birthdays() {
   useEffect(() => {
     loadBirthdays();
   }, []);
+
+  useEffect(() => {
+    setPage(1);
+  }, [tab]);
 
   const openWishModal = (guest) => {
     setWishModalGuest(guest);
@@ -81,7 +91,10 @@ export default function Birthdays() {
     }
   };
 
-  const list = tab === 'today' ? data.today : tab === 'upcoming' ? data.upcoming : data.all;
+  const list = (tab === 'today' ? data.today : tab === 'upcoming' ? data.upcoming : data.all) || [];
+  const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const paginatedList = list.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
   return (
     <div className="space-y-6">
@@ -117,7 +130,7 @@ export default function Birthdays() {
       )}
 
       {/* Tabs */}
-      <div className="inline-flex p-1 rounded-xl bg-black/35 border border-gold-400/15 gap-1">
+      <div className="inline-flex flex-wrap p-1 rounded-xl bg-black/35 border border-gold-400/15 gap-1">
         {[
           ['today', `Today (${data.today?.length || 0})`],
           ['upcoming', `Upcoming 30 Days (${data.upcoming?.length || 0})`],
@@ -137,82 +150,99 @@ export default function Birthdays() {
 
       {loading ? (
         <div className="py-12 text-center text-amber-100/60">Loading birthdays...</div>
-      ) : list?.length === 0 ? (
+      ) : list.length === 0 ? (
         <div className="glass-card p-10 text-center text-amber-100/65">
           No guests in this birthday view yet.
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {list.map((g) => {
-            const poster = g.current_year_poster;
-            const badge =
-              g.days_until_birthday === 0
-                ? 'TODAY'
-                : g.days_until_birthday === 1
-                ? 'TOMORROW'
-                : g.days_until_birthday !== null
-                ? `In ${g.days_until_birthday}d`
-                : 'No DOB';
+        <>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {paginatedList.map((g) => {
+              const poster = g.current_year_poster;
+              const badge =
+                g.days_until_birthday === 0
+                  ? 'TODAY'
+                  : g.days_until_birthday === 1
+                  ? 'TOMORROW'
+                  : g.days_until_birthday !== null
+                  ? `In ${g.days_until_birthday}d`
+                  : 'No DOB';
 
-            return (
-              <div key={g.id} className="glass-panel p-4 flex flex-col gap-3">
-                <div className="flex items-center gap-3.5">
-                  {g.photo_url ? (
-                    <img
-                      src={g.photo_url}
-                      alt={g.name_english}
-                      className="w-16 h-16 rounded-2xl object-cover border-2 border-gold-400/40 shrink-0"
-                    />
-                  ) : (
-                    <div className="w-16 h-16 rounded-2xl bg-gold-400/15 border border-gold-400/30 flex items-center justify-center text-gold-300 text-xl font-bold shrink-0">
-                      {(g.name_english || 'G')[0]}
+              return (
+                <div key={g.id} className="glass-panel p-4 flex flex-col gap-3 hover:border-gold-400/35 transition-colors">
+                  <div className="flex items-center gap-3.5">
+                    {g.photo_url ? (
+                      <img
+                        src={optimizeCloudinaryUrl(g.photo_url, 220)}
+                        alt={g.name_english}
+                        loading="lazy"
+                        className="w-14 aspect-[3/4] rounded-xl object-cover border-2 border-gold-400/40 shrink-0"
+                      />
+                    ) : (
+                      <div className="w-14 aspect-[3/4] rounded-xl bg-gold-400/15 border border-gold-400/30 flex items-center justify-center text-gold-300 text-xl font-bold shrink-0">
+                        {(g.name_english || 'G')[0]}
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="font-bold text-amber-50 truncate">{g.name_gujarati}</p>
+                        <span
+                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${
+                            g.days_until_birthday === 0
+                              ? 'bg-pink-500/25 text-pink-200 border border-pink-400/40'
+                              : g.days_until_birthday === 1
+                              ? 'bg-gold-400/25 text-gold-200 border border-gold-400/40'
+                              : 'bg-white/10 text-amber-100/70'
+                          }`}
+                        >
+                          {badge}
+                        </span>
+                      </div>
+                      <p className="text-xs text-amber-100/65 truncate">{g.name_english}</p>
+                      <p className="text-xs text-gold-300/80 mt-0.5">
+                        {g.dob ? formatDateGujarati(g.dob) : 'DOB missing'}
+                      </p>
                     </div>
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="font-bold text-amber-50 truncate">{g.name_gujarati}</p>
-                      <span
-                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${
-                          g.days_until_birthday === 0
-                            ? 'bg-pink-500/25 text-pink-200 border border-pink-400/40'
-                            : g.days_until_birthday === 1
-                            ? 'bg-gold-400/25 text-gold-200 border border-gold-400/40'
-                            : 'bg-white/10 text-amber-100/70'
-                        }`}
+                  </div>
+
+                  {/* Clear Poster Status Pill */}
+                  <div className="flex items-center justify-between text-xs">
+                    {poster?.poster_url ? (
+                      <a
+                        href={poster.poster_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1.5 text-emerald-300 hover:underline font-medium"
                       >
-                        {badge}
+                        <CheckCircle2 className="w-3.5 h-3.5" /> {data.year} Poster Ready (View)
+                      </a>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 text-amber-100/55">
+                        <Clock className="w-3.5 h-3.5" /> {data.year} Poster Pending
                       </span>
-                    </div>
-                    <p className="text-xs text-amber-100/65 truncate">{g.name_english}</p>
-                    <p className="text-xs text-gold-300/80 mt-0.5">
-                      {g.dob ? formatDateGujarati(g.dob) : 'DOB missing'}
-                    </p>
+                    )}
+                  </div>
+
+                  <div className="flex gap-2 pt-2 border-t border-gold-400/10">
+                    <button onClick={() => openWishModal(g)} className="btn-gold text-xs py-1.5 flex-1">
+                      <Sparkles className="w-3.5 h-3.5" /> AI Wish
+                    </button>
+                    <Link to={`/birthdays/${g.id}/edit`} className="btn-outline text-xs py-1.5 flex-1">
+                      <Edit3 className="w-3.5 h-3.5" /> Editor
+                    </Link>
                   </div>
                 </div>
+              );
+            })}
+          </div>
 
-                {poster?.poster_url && (
-                  <a
-                    href={poster.poster_url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-xs text-emerald-300 hover:underline"
-                  >
-                    ✓ {data.year} Birthday Poster Ready (View PNG)
-                  </a>
-                )}
-
-                <div className="flex gap-2 pt-2 border-t border-gold-400/10">
-                  <button onClick={() => openWishModal(g)} className="btn-gold text-xs py-1.5 flex-1">
-                    <Sparkles className="w-3.5 h-3.5" /> AI Wish
-                  </button>
-                  <Link to={`/birthdays/${g.id}/edit`} className="btn-outline text-xs py-1.5 flex-1">
-                    <Edit3 className="w-3.5 h-3.5" /> Editor
-                  </Link>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+          <Pagination
+            page={safePage}
+            pageSize={PAGE_SIZE}
+            totalItems={list.length}
+            onPageChange={setPage}
+          />
+        </>
       )}
 
       <Modal
@@ -243,10 +273,7 @@ export default function Birthdays() {
           </div>
 
           <div className="flex flex-wrap justify-end gap-2">
-            <Link
-              to={`/birthdays/${wishModalGuest?.id}/edit`}
-              className="btn-outline text-xs"
-            >
+            <Link to={`/birthdays/${wishModalGuest?.id}/edit`} className="btn-outline text-xs">
               <Edit3 className="w-3.5 h-3.5" /> Open in Editor
             </Link>
             <button

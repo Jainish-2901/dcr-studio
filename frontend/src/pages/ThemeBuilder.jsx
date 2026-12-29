@@ -3,14 +3,15 @@ import toast from 'react-hot-toast';
 import { Eye, Palette, Plus, Star, User } from 'lucide-react';
 import { api } from '../lib/api';
 import { DEFAULT_ASSETS, DEFAULT_FOOTER, THEME_PRESETS } from '../lib/gujarati';
+import { usePersistedState } from '../lib/usePersistedState';
 import CanvasEditor from '../components/CanvasEditor';
 import ThemeControls from '../components/ThemeControls';
 
 export default function ThemeBuilder() {
   const [templates, setTemplates] = useState([]);
-  const [activeTab, setActiveTab] = useState('event'); // 'event' | 'birthday'
+  const [activeTab, setActiveTab] = usePersistedState('dcr_theme_tab', 'event'); // 'event' | 'birthday'
   const [guests, setGuests] = useState([]);
-  const [previewGuestId, setPreviewGuestId] = useState('');
+  const [previewGuestId, setPreviewGuestId] = usePersistedState('dcr_theme_preview_guest', '');
   const [selectedId, setSelectedId] = useState(null);
   const [saving, setSaving] = useState(false);
 

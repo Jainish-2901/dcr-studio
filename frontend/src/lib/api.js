@@ -70,8 +70,12 @@ export const api = {
 };
 
 export async function uploadImageToCloudinary(file, folder = 'guests') {
-  const allowed = ['image/jpeg', 'image/png', 'image/webp'];
-  if (!allowed.includes(file.type)) {
+  const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
+  const allowedExts = ['.jpg', '.jpeg', '.png', '.webp'];
+  const lowerName = (file.name || '').toLowerCase();
+  const hasAllowedExt = allowedExts.some((ext) => lowerName.endsWith(ext));
+
+  if (!allowedTypes.includes(file.type) && !hasAllowedExt) {
     throw new Error('Only JPEG, PNG, and WebP images are allowed.');
   }
   if (file.size > 5 * 1024 * 1024) {

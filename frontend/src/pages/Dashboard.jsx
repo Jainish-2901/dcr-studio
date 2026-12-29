@@ -12,6 +12,7 @@ import {
   Users,
 } from 'lucide-react';
 import { api } from '../lib/api';
+import { optimizeCloudinaryUrl } from '../lib/cloudinary';
 import { getCurrentPushSubscription, subscribeToWebPush, unsubscribeFromWebPush } from '../lib/push';
 import { formatDateGujarati } from '../lib/gujarati';
 
@@ -203,8 +204,9 @@ export default function Dashboard() {
               <div key={v.id} className="glass-panel p-3.5 flex items-center gap-3">
                 {v.generated_poster_url ? (
                   <img
-                    src={v.generated_poster_url}
+                    src={optimizeCloudinaryUrl(v.generated_poster_url, 240)}
                     alt="Poster"
+                    loading="lazy"
                     className="w-14 h-24 rounded-lg object-cover border border-gold-400/30 shrink-0"
                   />
                 ) : (

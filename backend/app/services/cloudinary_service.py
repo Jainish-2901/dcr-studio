@@ -2,16 +2,27 @@
 
 from __future__ import annotations
 
+import io
+import logging
+from pathlib import Path
+
 import cloudinary
 import cloudinary.uploader
 from fastapi import HTTPException, UploadFile, status
 
 from app.config import get_settings
 
-ALLOWED_MIME_TYPES = {"image/jpeg", "image/png", "image/webp"}
+logger = logging.getLogger(__name__)
+
+ALLOWED_MIME_TYPES = {"image/jpeg", "image/jpg", "image/png", "image/webp"}
+ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024  # 5 MB
 
 _configured = False
+
+
+def _clean_secret(val: str) -> str:
+    return (val or "").strip().strip('"').strip("'")
 
 
 def _ensure_configured() -> None:
@@ -20,20 +31,24 @@ def _ensure_configured() -> None:
         return
     settings = get_settings()
     cloudinary.config(
-        cloud_name=settings.cloudinary_cloud_name,
-        api_key=settings.cloudinary_api_key,
-        api_secret=settings.cloudinary_api_secret,
+        cloud_name=_clean_secret(settings.cloudinary_cloud_name),
+        api_key=_clean_secret(settings.cloudinary_api_key),
+        api_secret=_clean_secret(settings.cloudinary_api_secret),
         secure=True,
     )
     _configured = True
 
 
 async def validate_image_upload(file: UploadFile) -> bytes:
-    if file.content_type not in ALLOWED_MIME_TYPES:
+    content_type = (file.content_type or "").lower().strip()
+    ext = Path(file.filename or "").suffix.lower()
+
+    if content_type not in ALLOWED_MIME_TYPES and ext not in ALLOWED_EXTENSIONS:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Unsupported file format. Only JPEG, PNG, and WebP images are allowed.",
         )
+
     content = await file.read()
     if not content:
         raise HTTPException(
@@ -48,26 +63,49 @@ async def validate_image_upload(file: UploadFile) -> bytes:
     return content
 
 
+def _do_upload(file_bytes: bytes, **kwargs) -> str:
+    _ensure_configured()
+    try:
+        stream = io.BytesIO(file_bytes)
+        result = cloudinary.uploader.upload(stream, **kwargs)
+        secure_url = result.get("secure_url")
+        if not secure_url:
+            raise ValueError("Cloudinary response missing secure_url")
+        return str(secure_url)
+    except Exception as exc:
+        logger.exception("Cloudinary upload failed: %s", exc)
+        detail = "Image upload to Cloudinary failed."
+        if "invalid signature" in str(exc).lower() or "authorization" in str(exc).lower():
+            detail = (
+                "Cloudinary authentication failed (Invalid Signature). "
+                "Please double-check CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET in Render."
+            )
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=detail,
+        )
+
+
 def upload_asset_image(file_bytes: bytes, folder: str, public_id: str | None = None) -> str:
     """Upload guest/template/avatar image to organized Cloudinary folder."""
-    _ensure_configured()
     kwargs: dict = {
         "folder": folder,
         "resource_type": "image",
-        "overwrite": True,
-        "invalidate": True,
     }
     if public_id:
         kwargs["public_id"] = public_id
-    result = cloudinary.uploader.upload(file_bytes, **kwargs)
-    return str(result["secure_url"])
+        kwargs["overwrite"] = True
+        kwargs["invalidate"] = True
+    else:
+        kwargs["unique_filename"] = True
+        kwargs["overwrite"] = False
+    return _do_upload(file_bytes, **kwargs)
 
 
 def upload_visit_poster(png_bytes: bytes, visit_id: str, year: int) -> str:
     """Upload/overwrite Event Visit poster at fixed yearly public_id."""
-    _ensure_configured()
     public_id = f"dcr-studio/posters/{year}/announcements/visit_{visit_id}_{year}"
-    result = cloudinary.uploader.upload(
+    return _do_upload(
         png_bytes,
         public_id=public_id,
         resource_type="image",
@@ -75,14 +113,12 @@ def upload_visit_poster(png_bytes: bytes, visit_id: str, year: int) -> str:
         overwrite=True,
         invalidate=True,
     )
-    return str(result["secure_url"])
 
 
 def upload_birthday_poster(png_bytes: bytes, guest_id: str, year: int) -> str:
     """Upload/overwrite Birthday poster at fixed yearly public_id."""
-    _ensure_configured()
     public_id = f"dcr-studio/posters/{year}/birthdays/bday_{guest_id}_{year}"
-    result = cloudinary.uploader.upload(
+    return _do_upload(
         png_bytes,
         public_id=public_id,
         resource_type="image",
@@ -90,4 +126,3 @@ def upload_birthday_poster(png_bytes: bytes, guest_id: str, year: int) -> str:
         overwrite=True,
         invalidate=True,
     )
-    return str(result["secure_url"])
