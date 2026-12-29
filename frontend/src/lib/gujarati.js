@@ -65,6 +65,20 @@ export const THEME_PRESETS = [
     primary_color: '#062118',
     glow_color: '#125B40',
     accent_color: '#F5C451',
+    murti_glow_color: '#FFE8A8',
+    murti_glow_intensity: 55,
+    murti_glow_radius: 460,
+  },
+  {
+    id: 'midnight_purple',
+    label: 'Royal Purple',
+    mode: 'radial',
+    primary_color: '#1B072E',
+    glow_color: '#5B1A8C',
+    accent_color: '#FFE08A',
+    murti_glow_color: '#FFE4A3',
+    murti_glow_intensity: 60,
+    murti_glow_radius: 460,
   },
 ];
 
@@ -93,8 +107,23 @@ export const DEFAULT_FOOTER = {
 
 export const FONT_OPTIONS = [
   'Noto Sans Gujarati',
-  'Hind Vadodara',
   'Anek Gujarati',
+  'Hind Vadodara',
+  'Poppins',
+  'Montserrat',
+  'Oswald',
+  'Outfit',
+  'Lobster',
+  'Pacifico',
+];
+
+export const FONT_WEIGHT_OPTIONS = [
+  { value: 400, label: 'Regular (400)' },
+  { value: 500, label: 'Medium (500)' },
+  { value: 600, label: 'SemiBold (600)' },
+  { value: 700, label: 'Bold (700)' },
+  { value: 800, label: 'ExtraBold (800)' },
+  { value: 900, label: 'Black (900)' },
 ];
 
 export const AARTI_SLOTS = [

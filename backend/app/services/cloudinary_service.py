@@ -126,3 +126,14 @@ def upload_birthday_poster(png_bytes: bytes, guest_id: str, year: int) -> str:
         overwrite=True,
         invalidate=True,
     )
+
+
+def delete_poster_by_public_id(public_id: str) -> bool:
+    """Delete a generated poster from Cloudinary so storage stays clean when reverting to Draft."""
+    _ensure_configured()
+    try:
+        res = cloudinary.uploader.destroy(public_id, resource_type="image", invalidate=True)
+        return res.get("result") in ("ok", "not found")
+    except Exception as exc:
+        logger.warning("Cloudinary destroy failed for %s: %s", public_id, exc)
+        return False

@@ -10,6 +10,7 @@ export default function BirthdayEditor() {
   const { guestId } = useParams();
   const [guest, setGuest] = useState(null);
   const [template, setTemplate] = useState(null);
+  const [customTheme, setCustomTheme] = useState(null);
   const [layers, setLayers] = useState([]);
   const [wishText, setWishText] = useState('');
   const [posterUrl, setPosterUrl] = useState('');
@@ -17,6 +18,8 @@ export default function BirthdayEditor() {
   const [saving, setSaving] = useState(false);
   const [rendering, setRendering] = useState(false);
   const [wishBusy, setWishBusy] = useState(false);
+
+  const activeTheme = customTheme || template?.theme_json || THEME_PRESETS[0];
 
   const currentYear = new Date().getFullYear();
 
@@ -111,6 +114,7 @@ export default function BirthdayEditor() {
     try {
       const res = await api.post(`/api/birthdays/${guestId}/render`, {
         template_id: template?.id,
+        theme_json: activeTheme,
         custom_layers_json: layers,
         ai_wish_text: wishText,
         send_telegram: true,
@@ -160,8 +164,38 @@ export default function BirthdayEditor() {
         </div>
       </div>
 
+      {/* Per-Poster Theme Color Combination Picker */}
+      <div className="glass-panel p-3.5 flex flex-wrap items-center gap-2">
+        <span className="text-xs font-bold text-gold-200 mr-1">Poster Theme:</span>
+        {THEME_PRESETS.map((preset) => (
+          <button
+            key={preset.id}
+            type="button"
+            onClick={() => setCustomTheme({ ...preset })}
+            className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold border transition-all flex items-center gap-1.5 ${
+              activeTheme.preset === preset.id
+                ? 'border-gold-400 bg-gold-400/20 text-gold-200'
+                : 'border-gold-400/15 bg-black/30 text-amber-100/75 hover:border-gold-400/40'
+            }`}
+          >
+            <span
+              className="w-3.5 h-3.5 rounded-full border border-white/30"
+              style={{ background: `radial-gradient(circle, ${preset.glow_color}, ${preset.primary_color})` }}
+            />
+            {preset.label}
+          </button>
+        ))}
+        <input
+          type="color"
+          title="Custom Roshni Glow Color"
+          value={activeTheme.murti_glow_color || '#FFE8A8'}
+          onChange={(e) => setCustomTheme({ ...activeTheme, murti_glow_color: e.target.value })}
+          className="w-8 h-7 rounded bg-transparent border border-gold-400/30 cursor-pointer ml-auto"
+        />
+      </div>
+
       <CanvasEditor
-        theme={template?.theme_json || THEME_PRESETS[0]}
+        theme={activeTheme}
         assets={template?.assets_json || DEFAULT_ASSETS}
         footer={template?.footer_toggles_json || DEFAULT_FOOTER}
         layers={layers}

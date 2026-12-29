@@ -101,11 +101,15 @@ export default function ImageCropModal({ open, file, onCancel, onConfirm }) {
       const drawX = (OUTPUT_W - drawW) / 2 + offset.x * ratio;
       const drawY = (OUTPUT_H - drawH) / 2 + offset.y * ratio;
 
-      ctx.fillStyle = '#140306';
-      ctx.fillRect(0, 0, OUTPUT_W, OUTPUT_H);
+      const isPng = file.type === 'image/png' || file.name.toLowerCase().endsWith('.png');
+      if (isPng) {
+        ctx.clearRect(0, 0, OUTPUT_W, OUTPUT_H);
+      } else {
+        ctx.fillStyle = '#140306';
+        ctx.fillRect(0, 0, OUTPUT_W, OUTPUT_H);
+      }
       ctx.drawImage(imgEl, drawX, drawY, drawW, drawH);
 
-      const isPng = file.type === 'image/png';
       const mime = isPng ? 'image/png' : 'image/jpeg';
       const ext = isPng ? 'png' : 'jpg';
       const quality = isPng ? undefined : 0.95;

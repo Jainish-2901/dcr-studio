@@ -1,4 +1,4 @@
-"""Playwright headless Chromium 1080x1920 PNG renderer matching the official DCR poster design."""
+"""Playwright headless Chromium 1080x1920 PNG renderer — Studio Pro v2."""
 
 from __future__ import annotations
 
@@ -34,6 +34,21 @@ def _escape(val: Any) -> str:
     return html.escape(str(val if val is not None else ""))
 
 
+def _hex_to_rgba(hex_color: str, alpha: float) -> str:
+    raw = str(hex_color or "#FFE8A8").strip().lstrip("#")
+    if len(raw) == 3:
+        raw = "".join(c * 2 for c in raw)
+    if len(raw) != 6:
+        return f"rgba(255, 232, 168, {alpha:.2f})"
+    try:
+        r = int(raw[0:2], 16)
+        g = int(raw[2:4], 16)
+        b = int(raw[4:6], 16)
+        return f"rgba({r}, {g}, {b}, {alpha:.2f})"
+    except ValueError:
+        return f"rgba(255, 232, 168, {alpha:.2f})"
+
+
 def _build_background_css(theme: dict[str, Any]) -> str:
     mode = theme.get("mode", "radial")
     primary = theme.get("primary_color", "#2A060B")
@@ -42,7 +57,7 @@ def _build_background_css(theme: dict[str, Any]) -> str:
         return f"background: {_escape(primary)};"
     return (
         f"background: radial-gradient(circle at 50% 33%, {_escape(glow)} 0%, "
-        f"{_escape(primary)} 42%, #1A0306 100%);"
+        f"{_escape(primary)} 45%, #120204 100%);"
     )
 
 
@@ -65,27 +80,36 @@ def _render_layer_html(layer: dict[str, Any], idx: int) -> str:
         font_size = float(layer.get("fontSize", 42))
         line_height = float(layer.get("lineHeight", 1.35))
         font_style = str(layer.get("fontStyle", "normal")).lower()
-        font_weight = "800" if "bold" in font_style else "500"
+        explicit_weight = layer.get("fontWeight")
+        if explicit_weight:
+            font_weight = str(int(explicit_weight))
+        else:
+            font_weight = "800" if "bold" in font_style else "500"
         italic = "italic" if "italic" in font_style else "normal"
+
         fill = _escape(layer.get("fill", "#FFFFFF"))
         stroke = _escape(layer.get("stroke", "#2A060B"))
         stroke_width = float(layer.get("strokeWidth", 0))
-        shadow_color = _escape(layer.get("shadowColor", "#F5C451"))
+        shadow_color = _escape(layer.get("shadowColor", "#000000"))
         shadow_blur = float(layer.get("shadowBlur", 0))
+        glow_color = _escape(layer.get("glowColor", "#F5C451"))
+        glow_blur = float(layer.get("glowBlur", 0))
         align = _escape(layer.get("align", "center"))
 
-        # Special festive script font for Birthday badge
         extra_font = "'Lobster', 'Pacifico', " if role == "badge_birthday" else ""
         stroke_css = (
             f"-webkit-text-stroke: {stroke_width}px {stroke}; paint-order: stroke fill;"
             if stroke_width > 0
             else ""
         )
-        shadow_css = (
-            f"text-shadow: 0 2px 6px rgba(0,0,0,0.72), 0 0 {min(shadow_blur, 8.0)}px {shadow_color}55;"
-            if shadow_blur > 0
-            else "text-shadow: 0 2px 5px rgba(0,0,0,0.6);"
-        )
+
+        shadows: list[str] = []
+        if glow_blur > 0:
+            shadows.append(f"0 0 {glow_blur}px {glow_color}")
+            shadows.append(f"0 0 {glow_blur * 0.45:.1f}px {glow_color}")
+        if shadow_blur > 0:
+            shadows.append(f"0 3px {shadow_blur}px {shadow_color}")
+        shadow_css = f"text-shadow: {', '.join(shadows)};" if shadows else ""
 
         return f"""
         <div class="layer-text" style="
@@ -113,13 +137,12 @@ def _render_layer_html(layer: dict[str, Any], idx: int) -> str:
         stroke_width = float(layer.get("strokeWidth", 0))
         shadow_color = _escape(layer.get("shadowColor", "#F5C451"))
         shadow_blur = float(layer.get("shadowBlur", 0))
-
-        border_css = f"border: {stroke_width}px solid {stroke};" if stroke_width > 0 else ""
-        shadow_css = f"box-shadow: 0 0 {shadow_blur}px {shadow_color};" if shadow_blur > 0 else ""
-        fit = "cover" if role == "guest_photo" else "contain"
+        cutout_mode = bool(layer.get("cutoutMode", False))
 
         if not src:
             if role == "guest_photo":
+                border_css = f"border: {stroke_width}px solid {stroke};" if stroke_width > 0 else ""
+                shadow_css = f"box-shadow: 0 0 {shadow_blur}px {shadow_color};" if shadow_blur > 0 else ""
                 return f"""
                 <div style="
                     position: absolute; left: {x}px; top: {y}px;
@@ -136,6 +159,35 @@ def _render_layer_html(layer: dict[str, Any], idx: int) -> str:
                 """
             return ""
 
+        # Cutout PNG silhouette glow + crisp contour outline (no box border!)
+        if cutout_mode:
+            filters: list[str] = []
+            if stroke_width > 0:
+                sw = min(stroke_width, 10.0)
+                filters.append(f"drop-shadow({sw}px 0 0 {stroke})")
+                filters.append(f"drop-shadow(-{sw}px 0 0 {stroke})")
+                filters.append(f"drop-shadow(0 {sw}px 0 {stroke})")
+                filters.append(f"drop-shadow(0 -{sw}px 0 {stroke})")
+            if shadow_blur > 0:
+                filters.append(f"drop-shadow(0 0 {shadow_blur}px {shadow_color})")
+            filter_css = f"filter: {' '.join(filters)};" if filters else ""
+            return f"""
+            <div style="
+                position: absolute; left: {x}px; top: {y}px;
+                width: {w}px; height: {height_val}px;
+                z-index: {z};
+                transform: rotate({rot}deg);
+                transform-origin: top left;
+                {filter_css}
+            ">
+                <img src="{_escape(src)}" crossorigin="anonymous"
+                     style="width: 100%; height: 100%; object-fit: contain; display: block;" />
+            </div>
+            """
+
+        border_css = f"border: {stroke_width}px solid {stroke};" if stroke_width > 0 else ""
+        shadow_css = f"box-shadow: 0 0 {shadow_blur}px {shadow_color};" if shadow_blur > 0 else ""
+        fit = "cover" if role == "guest_photo" else "contain"
         return f"""
         <div style="
             position: absolute; left: {x}px; top: {y}px;
@@ -164,6 +216,24 @@ def build_poster_html(
     accent = _escape(theme.get("accent_color", "#F5C451"))
     bg_css = _build_background_css(theme)
 
+    # Customizable divine glow / roshni behind Ganpati Dada
+    murti_glow_color = str(theme.get("murti_glow_color", "#FFE8A8") or "#FFE8A8")
+    murti_glow_intensity = float(theme.get("murti_glow_intensity", 55)) / 100.0
+    murti_glow_radius = float(theme.get("murti_glow_radius", 460))
+    murti_scale = float(assets.get("murti_scale", 1.0))
+
+    glow_inner = _hex_to_rgba(murti_glow_color, min(0.95, murti_glow_intensity))
+    glow_mid = _hex_to_rgba(murti_glow_color, min(0.55, murti_glow_intensity * 0.42))
+
+    # Customizable logo border & glow
+    logo_bw = float(assets.get("logo_border_width", 0))
+    logo_bc = _escape(assets.get("logo_border_color", "#F5C451"))
+    logo_gc = _escape(assets.get("logo_glow_color", "#F5C451"))
+    logo_gb = float(assets.get("logo_glow_blur", 14))
+    logo_radius = float(assets.get("logo_radius", 0))
+    logo_border_css = f"border: {logo_bw}px solid {logo_bc};" if logo_bw > 0 else ""
+    logo_filter_css = f"filter: drop-shadow(0 0 {logo_gb}px {logo_gc});" if logo_gb > 0 else ""
+
     logo_url = _resolve_asset_url(assets.get("logo_url"), "/assets/dcr-logo.png")
     murti_url = _resolve_asset_url(assets.get("murti_url"), "/assets/murti-2026.png")
     title = _escape(assets.get("title", "ડબગરવાડ ચા રાજા"))
@@ -186,7 +256,7 @@ def build_poster_html(
     show_fb = bool(footer.get("show_facebook", True))
     social_handle = _escape(footer.get("social_handle", "@dabgarwadchaaraajaahmedabad"))
     show_website = bool(footer.get("show_website", False))
-    website_url = _escape(footer.get("website_url", "www.dabgarwadchaaraajaahmedabad.com"))
+    website_url = _escape(footer.get("website_url", ""))
 
     has_footer_icons = show_live or show_yt or show_ig or show_fb
 
@@ -194,13 +264,13 @@ def build_poster_html(
     layers_html = "\n".join(_render_layer_html(layer, i) for i, layer in enumerate(sorted_layers))
 
     logo_html = (
-        f'<img src="{_escape(logo_url)}" crossorigin="anonymous" class="header-logo" />'
+        f'<img src="{_escape(logo_url)}" crossorigin="anonymous" class="header-logo" style="border-radius:{logo_radius}px;{logo_border_css}{logo_filter_css}" />'
         if logo_url
         else f'<div class="header-logo-placeholder" style="border-color:{accent};color:{accent};">ॐ</div>'
     )
 
     murti_html = (
-        f'<div class="hero-murti-wrap"><img src="{_escape(murti_url)}" crossorigin="anonymous" class="hero-murti" /></div>'
+        f'<div class="hero-murti-wrap"><img src="{_escape(murti_url)}" crossorigin="anonymous" class="hero-murti" style="transform:scale({murti_scale});" /></div>'
         if murti_url
         else ""
     )
@@ -234,7 +304,7 @@ def build_poster_html(
         else ""
     )
 
-    bhakt_html = f'<div class="bhakt-line">{bhakt_text}</div>' if show_bhakt else ""
+    bhakt_html = f'<div class="bhakt-line">{bhakt_text}</div>' if show_bhakt and bhakt_text else ""
     handle_html = f'<div class="social-handle">{social_handle}</div>' if has_footer_icons and social_handle else ""
     website_html = f'<div class="website-line">{website_url}</div>' if show_website and website_url else ""
 
@@ -245,14 +315,14 @@ def build_poster_html(
   <meta name="viewport" content="width=1080, initial-scale=1.0" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Anek+Gujarati:wght@500;700;800&family=Hind+Vadodara:wght@400;500;600;700&family=Lobster&family=Noto+Sans+Gujarati:wght@400;500;700;800&family=Outfit:wght@500;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Anek+Gujarati:wght@400;500;600;700;800&family=Hind+Vadodara:wght@400;500;600;700&family=Lobster&family=Montserrat:wght@500;600;700;800;900&family=Noto+Sans+Gujarati:wght@400;500;600;700;800;900&family=Oswald:wght@500;600;700&family=Outfit:wght@400;500;600;700;800;900&family=Pacifico&family=Poppins:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
   <style>
     * {{ box-sizing: border-box; margin: 0; padding: 0; }}
     html, body {{
       width: 1080px;
       height: 1920px;
       overflow: hidden;
-      font-family: 'Noto Sans Gujarati', 'Hind Vadodara', 'Anek Gujarati', sans-serif;
+      font-family: 'Noto Sans Gujarati', 'Hind Vadodara', 'Anek Gujarati', 'Poppins', sans-serif;
     }}
     .canvas {{
       position: relative;
@@ -263,9 +333,9 @@ def build_poster_html(
     }}
     .header {{
       position: absolute;
-      top: 40px;
-      left: 48px;
-      right: 48px;
+      top: 36px;
+      left: 44px;
+      right: 44px;
       display: flex;
       align-items: flex-start;
       gap: 20px;
@@ -275,7 +345,6 @@ def build_poster_html(
       width: 175px;
       height: 175px;
       object-fit: contain;
-      filter: drop-shadow(0 6px 16px rgba(0,0,0,0.55));
       flex-shrink: 0;
     }}
     .header-logo-placeholder {{
@@ -293,7 +362,7 @@ def build_poster_html(
     .header-text {{
       flex: 1;
       text-align: center;
-      padding-top: 8px;
+      padding-top: 6px;
     }}
     .mandal-title {{
       font-family: 'Anek Gujarati', 'Noto Sans Gujarati', sans-serif;
@@ -301,16 +370,16 @@ def build_poster_html(
       font-weight: 800;
       line-height: 1.08;
       color: #FFF8E7;
-      -webkit-text-stroke: 3px #2A060B;
+      -webkit-text-stroke: 2.5px #2A060B;
       paint-order: stroke fill;
-      text-shadow: 0 0 24px {accent}88, 0 5px 12px rgba(0,0,0,0.6);
+      text-shadow: 0 3px 10px rgba(0,0,0,0.65);
     }}
     .mandal-subtitle {{
       font-family: 'Noto Sans Gujarati', 'Hind Vadodara', sans-serif;
       font-size: 27px;
       font-weight: 700;
       color: #FFF8E7;
-      margin-top: 8px;
+      margin-top: 6px;
       text-shadow: 0 2px 8px rgba(0,0,0,0.7);
     }}
     .mandal-city {{
@@ -326,17 +395,17 @@ def build_poster_html(
       font-size: 38px;
       font-weight: 800;
       color: #FFF3D1;
-      margin-top: 6px;
+      margin-top: 4px;
       -webkit-text-stroke: 2px #1A0205;
       paint-order: stroke fill;
-      text-shadow: 0 2px 12px rgba(0,0,0,0.7);
+      text-shadow: 0 2px 10px rgba(0,0,0,0.7);
     }}
     .hero-murti-wrap {{
       position: absolute;
-      top: 268px;
+      top: 248px;
       left: 0;
       right: 0;
-      height: 755px;
+      height: 820px;
       display: flex;
       align-items: flex-end;
       justify-content: center;
@@ -349,19 +418,20 @@ def build_poster_html(
       top: 50%;
       left: 50%;
       transform: translate(-50%, -50%);
-      width: 820px;
-      height: 820px;
+      width: {murti_glow_radius * 2:.0f}px;
+      height: {murti_glow_radius * 2:.0f}px;
       border-radius: 50%;
-      background: radial-gradient(circle, rgba(255, 232, 168, 0.42) 0%, rgba(245, 196, 81, 0.16) 45%, transparent 72%);
+      background: radial-gradient(circle, {glow_inner} 0%, {glow_mid} 42%, transparent 72%);
       z-index: -1;
       pointer-events: none;
     }}
     .hero-murti {{
-      max-width: 820px;
-      max-height: 745px;
+      max-width: 880px;
+      max-height: 810px;
       width: auto;
       height: auto;
       object-fit: contain;
+      transform-origin: bottom center;
       filter: drop-shadow(0 18px 40px rgba(0,0,0,0.58));
     }}
     .layer-text {{

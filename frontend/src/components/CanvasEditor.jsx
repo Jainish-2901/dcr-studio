@@ -39,7 +39,18 @@ import {
   createExtraImageLayer,
   createExtraTextLayer,
   FONT_OPTIONS,
+  FONT_WEIGHT_OPTIONS,
 } from '../lib/gujarati';
+
+function hexToRgba(hex, alpha = 0.5) {
+  const clean = String(hex || '#FFE8A8').replace('#', '').trim();
+  const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean;
+  if (full.length !== 6) return `rgba(255, 232, 168, ${alpha})`;
+  const r = parseInt(full.slice(0, 2), 16);
+  const g = parseInt(full.slice(2, 4), 16);
+  const b = parseInt(full.slice(4, 6), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
 
 const CANVAS_W = 1080;
 const CANVAS_H = 1920;
@@ -73,10 +84,11 @@ function CanvasImageNode({ layer, isSelected, onSelect, onChange }) {
           height={h}
           rotation={Number(layer.rotation || 0)}
           cornerRadius={Number(layer.cornerRadius || 0)}
-          stroke={layer.stroke || '#F5C451'}
-          strokeWidth={Number(layer.strokeWidth || 0)}
+          stroke={layer.cutoutMode ? undefined : layer.stroke || '#F5C451'}
+          strokeWidth={layer.cutoutMode ? 0 : Number(layer.strokeWidth || 0)}
           shadowColor={layer.shadowColor || '#F5C451'}
           shadowBlur={Number(layer.shadowBlur || 0)}
+          shadowOpacity={Number(layer.shadowBlur || 0) > 0 ? 0.95 : 0}
           draggable={!layer.locked}
           onClick={onSelect}
           onTap={onSelect}
@@ -157,6 +169,16 @@ function CanvasTextNode({ layer, isSelected, onSelect, onChange }) {
 
   if (!layer.visible) return null;
 
+  const weightVal = layer.fontWeight
+    ? String(layer.fontWeight)
+    : String(layer.fontStyle || '').toLowerCase().includes('bold')
+    ? '700'
+    : '500';
+  const isItalic = String(layer.fontStyle || '').toLowerCase().includes('italic');
+  const konvaFontStyle = isItalic ? `${weightVal} italic` : weightVal;
+  const glowBlur = Number(layer.glowBlur || 0);
+  const shadowBlur = Number(layer.shadowBlur || 0);
+
   return (
     <>
       <KonvaText
@@ -168,15 +190,15 @@ function CanvasTextNode({ layer, isSelected, onSelect, onChange }) {
         fontSize={Number(layer.fontSize || 42)}
         lineHeight={Number(layer.lineHeight || 1.35)}
         fontFamily={layer.role === 'badge_birthday' ? 'Lobster, Outfit, sans-serif' : layer.fontFamily || 'Noto Sans Gujarati'}
-        fontStyle={layer.fontStyle || 'normal'}
+        fontStyle={konvaFontStyle}
         fill={layer.fill || '#FFFFFF'}
         stroke={Number(layer.strokeWidth || 0) > 0 ? layer.stroke || '#2A060B' : undefined}
-        strokeWidth={Math.min(Number(layer.strokeWidth || 0), layer.role === 'badge_birthday' ? 6 : 4)}
+        strokeWidth={Number(layer.strokeWidth || 0)}
         fillAfterStrokeEnabled
-        shadowColor="rgba(0,0,0,0.65)"
-        shadowBlur={Math.min(Number(layer.shadowBlur || 0), 6)}
-        shadowOffset={{ x: 0, y: 2 }}
-        shadowOpacity={0.85}
+        shadowColor={glowBlur > 0 ? layer.glowColor || '#F5C451' : layer.shadowColor || 'rgba(0,0,0,0.7)'}
+        shadowBlur={glowBlur > 0 ? glowBlur : shadowBlur}
+        shadowOffset={glowBlur > 0 ? { x: 0, y: 0 } : { x: 0, y: 2 }}
+        shadowOpacity={glowBlur > 0 || shadowBlur > 0 ? 0.92 : 0}
         align={layer.align || 'center'}
         wrap="word"
         rotation={Number(layer.rotation || 0)}
@@ -213,29 +235,46 @@ function CanvasTextNode({ layer, isSelected, onSelect, onChange }) {
   );
 }
 
-function HeaderAssetsPreview({ assets, accent }) {
+function HeaderAssetsPreview({ assets, theme, accent }) {
   const [logoImg] = useImage(assets?.logo_url || '/assets/dcr-logo.png', 'anonymous');
   const [murtiImg] = useImage(assets?.murti_url || '/assets/murti-2026.png', 'anonymous');
 
-  // Keep Murti aspect ratio centered inside hero box (top: 268, height: 740, maxW: 820)
-  let murtiW = 560;
-  let murtiH = 740;
+  const murtiScale = Number(assets?.murti_scale ?? 1);
+  const glowColor = theme?.murti_glow_color || '#FFE8A8';
+  const glowIntensity = Number(theme?.murti_glow_intensity ?? 55) / 100;
+  const glowRadius = Number(theme?.murti_glow_radius ?? 460);
+
+  // Larger centered hero Ganpati Murti (top: 248, box height: 820, maxW: 880)
+  let murtiW = 610 * murtiScale;
+  let murtiH = 810 * murtiScale;
   if (murtiImg && murtiImg.width && murtiImg.height) {
     const ratio = murtiImg.width / murtiImg.height;
-    murtiH = 735;
+    murtiH = 805 * murtiScale;
     murtiW = murtiH * ratio;
-    if (murtiW > 800) {
-      murtiW = 800;
+    if (murtiW > 880 * murtiScale) {
+      murtiW = 880 * murtiScale;
       murtiH = murtiW / ratio;
     }
   }
   const murtiX = (CANVAS_W - murtiW) / 2;
-  const murtiY = 268 + (740 - murtiH);
+  const murtiY = 248 + (820 - murtiH);
 
   return (
     <Group listening={false}>
       {logoImg ? (
-        <KonvaImage image={logoImg} x={48} y={40} width={175} height={175} />
+        <KonvaImage
+          image={logoImg}
+          x={44}
+          y={36}
+          width={175}
+          height={175}
+          cornerRadius={Number(assets?.logo_radius ?? 0)}
+          stroke={Number(assets?.logo_border_width ?? 0) > 0 ? assets?.logo_border_color || '#F5C451' : undefined}
+          strokeWidth={Number(assets?.logo_border_width ?? 0)}
+          shadowColor={assets?.logo_glow_color || '#F5C451'}
+          shadowBlur={Number(assets?.logo_glow_blur ?? 14)}
+          shadowOpacity={Number(assets?.logo_glow_blur ?? 14) > 0 ? 0.85 : 0}
+        />
       ) : (
         <Group x={48} y={46}>
           <Rect width={160} height={160} cornerRadius={80} fill="rgba(0,0,0,0.28)" stroke={accent} strokeWidth={4} />
@@ -299,24 +338,26 @@ function HeaderAssetsPreview({ assets, accent }) {
         />
       )}
 
-      {/* Soft Luminous Halo Glow Centered Behind Ganpati Dada */}
-      <Circle
-        x={CANVAS_W / 2}
-        y={638}
-        radius={430}
-        fillRadialGradientStartPoint={{ x: 0, y: 0 }}
-        fillRadialGradientEndPoint={{ x: 0, y: 0 }}
-        fillRadialGradientStartRadius={20}
-        fillRadialGradientEndRadius={430}
-        fillRadialGradientColorStops={[
-          0,
-          'rgba(255, 232, 168, 0.42)',
-          0.45,
-          'rgba(245, 196, 81, 0.16)',
-          1,
-          'rgba(0, 0, 0, 0)',
-        ]}
-      />
+      {/* Soft Luminous Halo Glow (Roshni) Centered Behind Ganpati Dada */}
+      {glowIntensity > 0 && (
+        <Circle
+          x={CANVAS_W / 2}
+          y={658}
+          radius={glowRadius}
+          fillRadialGradientStartPoint={{ x: 0, y: 0 }}
+          fillRadialGradientEndPoint={{ x: 0, y: 0 }}
+          fillRadialGradientStartRadius={20}
+          fillRadialGradientEndRadius={glowRadius}
+          fillRadialGradientColorStops={[
+            0,
+            hexToRgba(glowColor, Math.min(0.95, glowIntensity)),
+            0.42,
+            hexToRgba(glowColor, Math.min(0.55, glowIntensity * 0.42)),
+            1,
+            'rgba(0, 0, 0, 0)',
+          ]}
+        />
+      )}
 
       {/* Large Centered Hero Ganpati Dada Murti */}
       {murtiImg && (
@@ -447,9 +488,9 @@ export default function CanvasEditor({
   if (footer.show_facebook) socials.push('f Facebook');
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+    <div className="flex flex-col-reverse lg:grid lg:grid-cols-12 gap-5 items-start">
       {/* Live 1080x1920 Canvas Stage */}
-      <div className="lg:col-span-7 flex flex-col items-center gap-3" ref={containerRef}>
+      <div className="lg:col-span-7 flex flex-col items-center gap-3 w-full" ref={containerRef}>
         <div className="flex flex-wrap items-center justify-center gap-2 w-full">
           <button type="button" onClick={addExtraText} className="btn-outline text-xs py-2">
             <Type className="w-3.5 h-3.5" /> + Add Extra Text
@@ -510,7 +551,7 @@ export default function CanvasEditor({
                 />
               )}
 
-              <HeaderAssetsPreview assets={assets} accent={accent} />
+              <HeaderAssetsPreview assets={assets} theme={theme} accent={accent} />
 
               {/* Auto-Positioned Footer (anchored snugly to bottom edge) */}
               {(() => {
@@ -689,8 +730,8 @@ export default function CanvasEditor({
         </div>
       </div>
 
-      {/* Right Column: Selected Layer Styling + Layers Panel */}
-      <div className="lg:col-span-5 space-y-4">
+      {/* Right Column: Selected Layer Styling + Layers Panel (shows first on mobile when editing!) */}
+      <div className="lg:col-span-5 space-y-4 w-full">
         {/* Properties Inspector */}
         <div className="glass-panel p-4 space-y-3">
           <div className="flex items-center justify-between">
@@ -736,6 +777,23 @@ export default function CanvasEditor({
                   </select>
                 </div>
                 <div>
+                  <label className="label-text">Thickness (Weight)</label>
+                  <select
+                    value={selectedLayer.fontWeight || 700}
+                    onChange={(e) => updateLayer({ ...selectedLayer, fontWeight: Number(e.target.value) })}
+                    className="input-field text-xs"
+                  >
+                    {FONT_WEIGHT_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value} className="bg-maroon-900">
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <div>
                   <label className="label-text">Align</label>
                   <select
                     value={selectedLayer.align || 'center'}
@@ -747,15 +805,12 @@ export default function CanvasEditor({
                     <option value="right" className="bg-maroon-900">Right</option>
                   </select>
                 </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-2">
                 <div>
                   <label className="label-text">Size</label>
                   <input
                     type="number"
                     min={14}
-                    max={140}
+                    max={160}
                     value={selectedLayer.fontSize || 42}
                     onChange={(e) => updateLayer({ ...selectedLayer, fontSize: Number(e.target.value) })}
                     className="input-field text-xs"
@@ -774,7 +829,7 @@ export default function CanvasEditor({
                   />
                 </div>
                 <div>
-                  <label className="label-text">Stroke W</label>
+                  <label className="label-text">Border W</label>
                   <input
                     type="number"
                     min={0}
@@ -786,7 +841,7 @@ export default function CanvasEditor({
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 <div>
                   <label className="label-text">Fill</label>
                   <input
@@ -797,7 +852,7 @@ export default function CanvasEditor({
                   />
                 </div>
                 <div>
-                  <label className="label-text">Stroke</label>
+                  <label className="label-text">Border</label>
                   <input
                     type="color"
                     value={selectedLayer.stroke || '#2A060B'}
@@ -806,26 +861,48 @@ export default function CanvasEditor({
                   />
                 </div>
                 <div>
-                  <label className="label-text">Glow</label>
+                  <label className="label-text">Shadow</label>
                   <input
                     type="color"
-                    value={selectedLayer.shadowColor || '#F5C451'}
+                    value={selectedLayer.shadowColor || '#000000'}
                     onChange={(e) => updateLayer({ ...selectedLayer, shadowColor: e.target.value })}
+                    className="w-full h-9 rounded-lg bg-transparent border border-gold-400/25 cursor-pointer"
+                  />
+                </div>
+                <div>
+                  <label className="label-text">Glow Color</label>
+                  <input
+                    type="color"
+                    value={selectedLayer.glowColor || '#F5C451'}
+                    onChange={(e) => updateLayer({ ...selectedLayer, glowColor: e.target.value })}
                     className="w-full h-9 rounded-lg bg-transparent border border-gold-400/25 cursor-pointer"
                   />
                 </div>
               </div>
 
-              <div>
-                <label className="label-text">Gold Glow Blur ({selectedLayer.shadowBlur || 0}px)</label>
-                <input
-                  type="range"
-                  min={0}
-                  max={45}
-                  value={selectedLayer.shadowBlur || 0}
-                  onChange={(e) => updateLayer({ ...selectedLayer, shadowBlur: Number(e.target.value) })}
-                  className="w-full accent-gold-400"
-                />
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="label-text">Shadow Blur ({selectedLayer.shadowBlur || 0}px)</label>
+                  <input
+                    type="range"
+                    min={0}
+                    max={30}
+                    value={selectedLayer.shadowBlur || 0}
+                    onChange={(e) => updateLayer({ ...selectedLayer, shadowBlur: Number(e.target.value) })}
+                    className="w-full accent-gold-400"
+                  />
+                </div>
+                <div>
+                  <label className="label-text">Glow Blur ({selectedLayer.glowBlur || 0}px)</label>
+                  <input
+                    type="range"
+                    min={0}
+                    max={45}
+                    value={selectedLayer.glowBlur || 0}
+                    onChange={(e) => updateLayer({ ...selectedLayer, glowBlur: Number(e.target.value) })}
+                    className="w-full accent-gold-400"
+                  />
+                </div>
               </div>
             </div>
           )}
@@ -842,7 +919,16 @@ export default function CanvasEditor({
                   placeholder="https://res.cloudinary.com/..."
                 />
               </div>
-              <div className="grid grid-cols-3 gap-2">
+              <label className="flex items-center gap-2 text-xs text-amber-100/90 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(selectedLayer.cutoutMode)}
+                  onChange={(e) => updateLayer({ ...selectedLayer, cutoutMode: e.target.checked })}
+                  className="rounded accent-gold-400 w-4 h-4"
+                />
+                <span>Transparent PNG Cutout Outline Glow (no box border)</span>
+              </label>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 <div>
                   <label className="label-text">Radius</label>
                   <input
@@ -874,6 +960,26 @@ export default function CanvasEditor({
                     className="w-full h-9 rounded-lg bg-transparent border border-gold-400/25 cursor-pointer"
                   />
                 </div>
+                <div>
+                  <label className="label-text">Glow Color</label>
+                  <input
+                    type="color"
+                    value={selectedLayer.shadowColor || '#F5C451'}
+                    onChange={(e) => updateLayer({ ...selectedLayer, shadowColor: e.target.value })}
+                    className="w-full h-9 rounded-lg bg-transparent border border-gold-400/25 cursor-pointer"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="label-text">Image Glow Blur ({selectedLayer.shadowBlur || 0}px)</label>
+                <input
+                  type="range"
+                  min={0}
+                  max={50}
+                  value={selectedLayer.shadowBlur || 0}
+                  onChange={(e) => updateLayer({ ...selectedLayer, shadowBlur: Number(e.target.value) })}
+                  className="w-full accent-gold-400"
+                />
               </div>
             </div>
           )}

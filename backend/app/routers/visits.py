@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from app.config import get_settings
 from app.schemas import RenderRequest, VisitCreate, VisitUpdate
 from app.security import limiter, verify_supabase_jwt
-from app.services.cloudinary_service import upload_visit_poster
+from app.services.cloudinary_service import delete_poster_by_public_id, upload_visit_poster
 from app.services.renderer import render_poster_png
 from app.services.supabase_client import get_supabase
 from app.services.telegram_service import escape_tg_html, send_poster_notification
@@ -238,6 +238,25 @@ async def render_visit_poster_endpoint(
     return await _render_and_save_visit(
         visit, guest, req=payload, send_telegram=payload.send_telegram
     )
+
+
+@router.delete("/{visit_id}/poster")
+@limiter.limit("60/minute")
+async def delete_visit_poster(
+    request: Request,
+    visit_id: str,
+    user: dict[str, Any] = Depends(verify_supabase_jwt),
+) -> dict[str, Any]:
+    """Delete generated poster from Cloudinary and revert visit status back to Draft."""
+    sb = get_supabase()
+    resp = sb.table("visits").select("id, festival_year").eq("id", visit_id).limit(1).execute()
+    if not resp.data:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Visit not found.")
+    year = int(resp.data[0].get("festival_year", 2026))
+    public_id = f"dcr-studio/posters/{year}/announcements/visit_{visit_id}_{year}"
+    delete_poster_by_public_id(public_id)
+    updated = sb.table("visits").update({"generated_poster_url": ""}).eq("id", visit_id).execute()
+    return {"deleted": True, "visit": updated.data[0] if updated.data else None}
 
 
 @router.delete("/{visit_id}")

@@ -12,6 +12,27 @@ import YearPicker from '../components/YearPicker';
 
 const PAGE_SIZE = 10;
 
+const HOURS_12 = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0'));
+const MINUTES_LIST = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0'));
+
+function to12HourParts(time24) {
+  const [hhStr = '21', mmStr = '30'] = String(time24 || '21:30').split(':');
+  const h24 = Number(hhStr) || 0;
+  const period = h24 >= 12 ? 'PM' : 'AM';
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return {
+    hour: String(h12).padStart(2, '0'),
+    minute: String(mmStr).slice(0, 2).padStart(2, '0'),
+    period,
+  };
+}
+
+function to24HourString(hour12, minute, period) {
+  let h = Number(hour12) % 12;
+  if (period === 'PM') h += 12;
+  return `${String(h).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+}
+
 const createEmptyVisit = () => ({
   guest_id: '',
   festival_year: new Date().getFullYear(),
@@ -167,6 +188,17 @@ export default function Visits() {
     }
   };
 
+  const handleDeletePosterOnly = async (visit) => {
+    if (!window.confirm('Delete the generated poster image and revert this visit back to Draft?')) return;
+    try {
+      await api.delete(`/api/visits/${visit.id}/poster`);
+      toast.success('Poster deleted. Status reverted to Draft!');
+      loadData();
+    } catch (err) {
+      toast.error(err.message || 'Could not delete poster.');
+    }
+  };
+
   const handleDelete = async (id) => {
     if (!window.confirm('Delete this visit story?')) return;
     try {
@@ -265,6 +297,14 @@ export default function Visits() {
                       >
                         <Download className="w-3.5 h-3.5" />
                       </a>
+                      <button
+                        type="button"
+                        onClick={() => handleDeletePosterOnly(v)}
+                        className="btn-outline text-xs py-1.5 px-2.5 text-amber-200 hover:border-amber-400/50"
+                        title="Remove Poster (Revert to Draft)"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                      </button>
                     </>
                   )}
                   <Link to={`/visits/${v.id}/edit`} className="btn-outline text-xs py-1.5 flex-1">
@@ -360,14 +400,55 @@ export default function Visits() {
               />
             </div>
             <div>
-              <label className="label-text">Visit Time</label>
-              <input
-                type="time"
-                required
-                value={activeForm.visit_time}
-                onChange={(e) => setActiveForm({ ...activeForm, visit_time: e.target.value })}
-                className="input-field text-sm"
-              />
+              <label className="label-text">Visit Time (12-Hour Format)</label>
+              {(() => {
+                const t = to12HourParts(activeForm.visit_time);
+                return (
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <select
+                      value={t.hour}
+                      onChange={(e) =>
+                        setActiveForm({
+                          ...activeForm,
+                          visit_time: to24HourString(e.target.value, t.minute, t.period),
+                        })
+                      }
+                      className="input-field text-sm px-2"
+                    >
+                      {HOURS_12.map((h) => (
+                        <option key={h} value={h} className="bg-maroon-900">{h}</option>
+                      ))}
+                    </select>
+                    <select
+                      value={t.minute}
+                      onChange={(e) =>
+                        setActiveForm({
+                          ...activeForm,
+                          visit_time: to24HourString(t.hour, e.target.value, t.period),
+                        })
+                      }
+                      className="input-field text-sm px-2"
+                    >
+                      {MINUTES_LIST.map((m) => (
+                        <option key={m} value={m} className="bg-maroon-900">{m}</option>
+                      ))}
+                    </select>
+                    <select
+                      value={t.period}
+                      onChange={(e) =>
+                        setActiveForm({
+                          ...activeForm,
+                          visit_time: to24HourString(t.hour, t.minute, e.target.value),
+                        })
+                      }
+                      className="input-field text-sm px-2 font-bold text-gold-200"
+                    >
+                      <option value="AM" className="bg-maroon-900">AM</option>
+                      <option value="PM" className="bg-maroon-900">PM</option>
+                    </select>
+                  </div>
+                );
+              })()}
             </div>
           </div>
 

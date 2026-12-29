@@ -20,8 +20,8 @@ export default {
         },
       },
       fontFamily: {
-        display: ['"Anek Gujarati"', '"Outfit"', 'sans-serif'],
-        sans: ['"Noto Sans Gujarati"', '"Outfit"', 'system-ui', 'sans-serif'],
+        display: ['"Anek Gujarati"', '"Sora"', '"Plus Jakarta Sans"', 'sans-serif'],
+        sans: ['"Plus Jakarta Sans"', '"Noto Sans Gujarati"', 'system-ui', 'sans-serif'],
         gujarati: ['"Noto Sans Gujarati"', '"Hind Vadodara"', '"Anek Gujarati"', 'sans-serif'],
       },
     },

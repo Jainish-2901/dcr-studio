@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from app.config import get_settings
 from app.schemas import BirthdayPosterSaveRequest, GenerateWishRequest, RenderRequest
 from app.security import limiter, verify_supabase_jwt
-from app.services.cloudinary_service import upload_birthday_poster
+from app.services.cloudinary_service import delete_poster_by_public_id, upload_birthday_poster
 from app.services.gemini_service import generate_gujarati_birthday_wish
 from app.services.renderer import render_poster_png
 from app.services.supabase_client import get_supabase
@@ -210,6 +210,23 @@ async def save_birthday_poster_metadata(
         data["poster_url"] = payload.poster_url
     resp = sb.table("birthday_posters").upsert(data, on_conflict="guest_id,year").execute()
     return resp.data[0]
+
+
+@router.delete("/{guest_id}/poster")
+@limiter.limit("60/minute")
+async def delete_birthday_poster(
+    request: Request,
+    guest_id: str,
+    year: int | None = None,
+    user: dict[str, Any] = Depends(verify_supabase_jwt),
+) -> dict[str, Any]:
+    """Delete generated birthday poster from Cloudinary and revert status back to Pending (keeping AI wish)."""
+    sb = get_supabase()
+    target_year = int(year or today_ist().year)
+    public_id = f"dcr-studio/posters/{target_year}/birthdays/bday_{guest_id}_{target_year}"
+    delete_poster_by_public_id(public_id)
+    sb.table("birthday_posters").update({"poster_url": ""}).eq("guest_id", guest_id).eq("year", target_year).execute()
+    return {"deleted": True, "year": target_year}
 
 
 @router.post("/{guest_id}/render")

@@ -203,6 +203,119 @@ export default function ThemeControls({
         </div>
       </div>
 
+      {/* Divine Glow / Roshni Behind Ganpati Dada + Murti Scale */}
+      <div className="glass-panel p-4 space-y-3">
+        <h3 className="font-display font-bold text-sm text-gold-200">
+          Ganpati Dada Size &amp; Divine Glow (રોશની)
+        </h3>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div>
+            <label className="label-text">Roshni Color</label>
+            <input
+              type="color"
+              value={theme.murti_glow_color || '#FFE8A8'}
+              onChange={(e) => onThemeChange({ ...theme, murti_glow_color: e.target.value })}
+              className="w-full h-10 rounded-lg bg-transparent border border-gold-400/25 cursor-pointer"
+            />
+          </div>
+          <div>
+            <label className="label-text">Glow Intensity ({theme.murti_glow_intensity ?? 55}%)</label>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              value={theme.murti_glow_intensity ?? 55}
+              onChange={(e) => onThemeChange({ ...theme, murti_glow_intensity: Number(e.target.value) })}
+              className="w-full accent-gold-400 mt-2"
+            />
+          </div>
+          <div>
+            <label className="label-text">Glow Spread ({theme.murti_glow_radius ?? 460}px)</label>
+            <input
+              type="range"
+              min={220}
+              max={700}
+              step={10}
+              value={theme.murti_glow_radius ?? 460}
+              onChange={(e) => onThemeChange({ ...theme, murti_glow_radius: Number(e.target.value) })}
+              className="w-full accent-gold-400 mt-2"
+            />
+          </div>
+          <div>
+            <label className="label-text">Murti Size ({Math.round((assets.murti_scale ?? 1) * 100)}%)</label>
+            <input
+              type="range"
+              min={0.75}
+              max={1.25}
+              step={0.02}
+              value={assets.murti_scale ?? 1}
+              onChange={(e) => onAssetsChange({ ...assets, murti_scale: Number(e.target.value) })}
+              className="w-full accent-gold-400 mt-2"
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Logo Border & Glow Controls */}
+      <div className="glass-panel p-4 space-y-3">
+        <h3 className="font-display font-bold text-sm text-gold-200">
+          Logo Border, Radius &amp; Glow
+        </h3>
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+          <div>
+            <label className="label-text">Border W</label>
+            <input
+              type="number"
+              min={0}
+              max={16}
+              value={assets.logo_border_width ?? 0}
+              onChange={(e) => onAssetsChange({ ...assets, logo_border_width: Number(e.target.value) })}
+              className="input-field text-xs"
+            />
+          </div>
+          <div>
+            <label className="label-text">Border Color</label>
+            <input
+              type="color"
+              value={assets.logo_border_color || '#F5C451'}
+              onChange={(e) => onAssetsChange({ ...assets, logo_border_color: e.target.value })}
+              className="w-full h-9 rounded-lg bg-transparent border border-gold-400/25 cursor-pointer"
+            />
+          </div>
+          <div>
+            <label className="label-text">Radius</label>
+            <input
+              type="number"
+              min={0}
+              max={100}
+              value={assets.logo_radius ?? 0}
+              onChange={(e) => onAssetsChange({ ...assets, logo_radius: Number(e.target.value) })}
+              className="input-field text-xs"
+            />
+          </div>
+          <div>
+            <label className="label-text">Glow Color</label>
+            <input
+              type="color"
+              value={assets.logo_glow_color || '#F5C451'}
+              onChange={(e) => onAssetsChange({ ...assets, logo_glow_color: e.target.value })}
+              className="w-full h-9 rounded-lg bg-transparent border border-gold-400/25 cursor-pointer"
+            />
+          </div>
+          <div>
+            <label className="label-text">Glow ({assets.logo_glow_blur ?? 14}px)</label>
+            <input
+              type="range"
+              min={0}
+              max={40}
+              value={assets.logo_glow_blur ?? 14}
+              onChange={(e) => onAssetsChange({ ...assets, logo_glow_blur: Number(e.target.value) })}
+              className="w-full accent-gold-400 mt-2"
+            />
+          </div>
+        </div>
+      </div>
+
       {/* Footer Checkboxes */}
       <div className="glass-panel p-4 space-y-3">
         <h3 className="font-display font-bold text-sm text-gold-200">Footer Toggles</h3>

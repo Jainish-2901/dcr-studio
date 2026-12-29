@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { Cake, CheckCircle2, Clock, Download, Edit3, ExternalLink, RefreshCw, Send, Sparkles, Trash2 } from 'lucide-react';
+import { Cake, CheckCircle2, Clock, Download, Edit3, ExternalLink, RefreshCw, RotateCcw, Send, Sparkles, Trash2 } from 'lucide-react';
 import { api } from '../lib/api';
 import { getCloudinaryDownloadUrl, optimizeCloudinaryUrl } from '../lib/cloudinary';
 import { formatDobGujarati } from '../lib/gujarati';
@@ -112,6 +112,17 @@ export default function Birthdays() {
       toast.error(err.message || 'Render failed.');
     } finally {
       setRenderBusy(false);
+    }
+  };
+
+  const handleDeletePosterOnly = async (guest) => {
+    if (!window.confirm('Delete the generated birthday poster and revert status to Pending? (AI wish will be kept)')) return;
+    try {
+      await api.delete(`/api/birthdays/${guest.id}/poster?year=${data.year || new Date().getFullYear()}`);
+      toast.success('Birthday poster deleted. Status reverted to Pending!');
+      loadBirthdays();
+    } catch (err) {
+      toast.error(err.message || 'Could not delete poster.');
     }
   };
 
@@ -278,6 +289,14 @@ export default function Birthdays() {
                         >
                           <Download className="w-3.5 h-3.5" />
                         </a>
+                        <button
+                          type="button"
+                          onClick={() => handleDeletePosterOnly(g)}
+                          className="btn-outline text-xs py-1.5 px-2.5 text-amber-200 hover:border-amber-400/50"
+                          title="Remove Poster (Revert to Pending)"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                        </button>
                       </>
                     )}
                     <button onClick={() => openWishModal(g)} className="btn-gold text-xs py-1.5 flex-1">
