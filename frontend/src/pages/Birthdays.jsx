@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { Cake, CheckCircle2, Clock, Edit3, RefreshCw, Send, Sparkles } from 'lucide-react';
+import { Cake, CheckCircle2, Clock, Edit3, ExternalLink, RefreshCw, Send, Sparkles, Trash2 } from 'lucide-react';
 import { api } from '../lib/api';
 import { optimizeCloudinaryUrl } from '../lib/cloudinary';
 import { formatDateGujarati } from '../lib/gujarati';
@@ -88,6 +88,17 @@ export default function Birthdays() {
       toast.error(err.message || 'Render failed.');
     } finally {
       setRenderBusy(false);
+    }
+  };
+
+  const handleDeleteGuest = async (guest) => {
+    if (!window.confirm(`Delete ${guest.name_gujarati} from guest archive & birthdays?`)) return;
+    try {
+      await api.delete(`/api/guests/${guest.id}`);
+      toast.success('Guest deleted.');
+      loadBirthdays();
+    } catch (err) {
+      toast.error(err.message || 'Delete failed.');
     }
   };
 
@@ -223,13 +234,31 @@ export default function Birthdays() {
                     )}
                   </div>
 
-                  <div className="flex gap-2 pt-2 border-t border-gold-400/10">
+                  <div className="flex flex-wrap gap-2 pt-2 border-t border-gold-400/10">
+                    {poster?.poster_url && (
+                      <a
+                        href={poster.poster_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="btn-outline text-xs py-1.5 px-2.5"
+                        title="Open Poster"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" /> Poster
+                      </a>
+                    )}
                     <button onClick={() => openWishModal(g)} className="btn-gold text-xs py-1.5 flex-1">
                       <Sparkles className="w-3.5 h-3.5" /> AI Wish
                     </button>
                     <Link to={`/birthdays/${g.id}/edit`} className="btn-outline text-xs py-1.5 flex-1">
                       <Edit3 className="w-3.5 h-3.5" /> Editor
                     </Link>
+                    <button
+                      onClick={() => handleDeleteGuest(g)}
+                      className="btn-danger text-xs py-1.5 px-2.5"
+                      title="Delete Guest"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                 </div>
               );
