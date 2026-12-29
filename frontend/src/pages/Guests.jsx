@@ -3,7 +3,14 @@ import toast from 'react-hot-toast';
 import { Cake, Edit2, Plus, RotateCcw, Search, Trash2, Upload, Users } from 'lucide-react';
 import { api, uploadImageToCloudinary } from '../lib/api';
 import { optimizeCloudinaryUrl } from '../lib/cloudinary';
-import { formatDateGujarati } from '../lib/gujarati';
+import { formatDobGujarati } from '../lib/gujarati';
+
+const MONTHS = [
+  ['01', '01 - Jan'], ['02', '02 - Feb'], ['03', '03 - Mar'], ['04', '04 - Apr'],
+  ['05', '05 - May'], ['06', '06 - Jun'], ['07', '07 - Jul'], ['08', '08 - Aug'],
+  ['09', '09 - Sep'], ['10', '10 - Oct'], ['11', '11 - Nov'], ['12', '12 - Dec'],
+];
+const DAYS = Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, '0'));
 import { usePersistedState } from '../lib/usePersistedState';
 import Modal from '../components/Modal';
 import Pagination from '../components/Pagination';
@@ -257,7 +264,7 @@ export default function Guests() {
                   <div className="flex items-center justify-between pt-2 border-t border-gold-400/10 text-xs">
                     <span className="text-amber-100/70 flex items-center gap-1.5">
                       <Cake className="w-3.5 h-3.5 text-gold-300/80" />
-                      {g.dob ? formatDateGujarati(g.dob) : 'DOB not set'}
+                      {g.dob ? formatDobGujarati(g.dob) : 'DOB not set'}
                     </span>
                     <div className="flex items-center gap-1.5">
                       <button
@@ -373,13 +380,43 @@ export default function Guests() {
               />
             </div>
             <div>
-              <label className="label-text">Date of Birth</label>
-              <input
-                type="date"
-                value={activeForm.dob}
-                onChange={(e) => updateForm({ ...activeForm, dob: e.target.value })}
-                className="input-field text-sm"
-              />
+              <label className="label-text">Birthday (DD-MM)</label>
+              <div className="grid grid-cols-2 gap-2">
+                <select
+                  value={activeForm.dob ? String(activeForm.dob).slice(8, 10) : ''}
+                  onChange={(e) => {
+                    const dd = e.target.value;
+                    const mm = activeForm.dob ? String(activeForm.dob).slice(5, 7) : '';
+                    updateForm({
+                      ...activeForm,
+                      dob: dd && mm ? `2000-${mm}-${dd}` : dd ? `2000-01-${dd}` : '',
+                    });
+                  }}
+                  className="input-field text-sm"
+                >
+                  <option value="" className="bg-maroon-900">Day (DD)</option>
+                  {DAYS.map((d) => (
+                    <option key={d} value={d} className="bg-maroon-900">{d}</option>
+                  ))}
+                </select>
+                <select
+                  value={activeForm.dob ? String(activeForm.dob).slice(5, 7) : ''}
+                  onChange={(e) => {
+                    const mm = e.target.value;
+                    const dd = activeForm.dob ? String(activeForm.dob).slice(8, 10) : '';
+                    updateForm({
+                      ...activeForm,
+                      dob: mm && dd ? `2000-${mm}-${dd}` : mm ? `2000-${mm}-01` : '',
+                    });
+                  }}
+                  className="input-field text-sm"
+                >
+                  <option value="" className="bg-maroon-900">Month (MM)</option>
+                  {MONTHS.map(([val, label]) => (
+                    <option key={val} value={val} className="bg-maroon-900">{label}</option>
+                  ))}
+                </select>
+              </div>
             </div>
           </div>
 

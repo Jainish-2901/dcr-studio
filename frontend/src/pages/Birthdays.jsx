@@ -4,7 +4,7 @@ import toast from 'react-hot-toast';
 import { Cake, CheckCircle2, Clock, Edit3, ExternalLink, RefreshCw, Send, Sparkles, Trash2 } from 'lucide-react';
 import { api } from '../lib/api';
 import { optimizeCloudinaryUrl } from '../lib/cloudinary';
-import { formatDateGujarati } from '../lib/gujarati';
+import { formatDobGujarati } from '../lib/gujarati';
 import { usePersistedState } from '../lib/usePersistedState';
 import Modal from '../components/Modal';
 import Pagination from '../components/Pagination';
@@ -211,7 +211,7 @@ export default function Birthdays() {
                       </div>
                       <p className="text-xs text-amber-100/65 truncate">{g.name_english}</p>
                       <p className="text-xs text-gold-300/80 mt-0.5">
-                        {g.dob ? formatDateGujarati(g.dob) : 'DOB missing'}
+                        {g.dob ? formatDobGujarati(g.dob) : 'DOB missing'}
                       </p>
                     </div>
                   </div>

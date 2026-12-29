@@ -12,6 +12,14 @@ export function formatDateGujarati(isoDate) {
   return toGujaratiDigits(`${d}/${m}/${y}`);
 }
 
+export function formatDobGujarati(isoDate) {
+  if (!isoDate) return '';
+  const parts = String(isoDate).slice(0, 10).split('-');
+  if (parts.length !== 3) return toGujaratiDigits(isoDate);
+  const [, m, d] = parts;
+  return toGujaratiDigits(`${d}-${m}`);
+}
+
 export function formatTimeGujarati(timeStr) {
   if (!timeStr || !timeStr.includes(':')) return toGujaratiDigits(timeStr || '');
   const [hh, mm] = timeStr.split(':');

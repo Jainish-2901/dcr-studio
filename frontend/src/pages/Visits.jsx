@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { CalendarHeart, Edit2, Edit3, ExternalLink, Plus, RotateCcw, Send, Trash2 } from 'lucide-react';
+import { CalendarHeart, Edit2, Edit3, ExternalLink, Plus, RotateCcw, Search, Send, Trash2 } from 'lucide-react';
 import { api } from '../lib/api';
 import { optimizeCloudinaryUrl } from '../lib/cloudinary';
 import { AARTI_SLOTS, formatDateGujarati, formatTimeGujarati } from '../lib/gujarati';
@@ -34,6 +34,7 @@ export default function Visits() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingVisit, setEditingVisit] = useState(null);
   const [editForm, setEditForm] = useState(createEmptyVisit());
+  const [guestSearch, setGuestSearch] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [renderingId, setRenderingId] = useState(null);
 
@@ -63,6 +64,17 @@ export default function Visits() {
     loadData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const filteredGuestsForSelect = useMemo(() => {
+    const q = guestSearch.trim().toLowerCase();
+    if (!q) return guests;
+    return guests.filter(
+      (g) =>
+        g.name_gujarati?.toLowerCase().includes(q) ||
+        g.name_english?.toLowerCase().includes(q) ||
+        g.role_gujarati?.toLowerCase().includes(q)
+    );
+  }, [guests, guestSearch]);
 
   const filteredVisits = useMemo(() => {
     if (selectedYear === 'all') return visits;
@@ -290,16 +302,30 @@ export default function Visits() {
       >
         <form onSubmit={handleCreate} className="space-y-4">
           {!editingVisit && (
-            <div>
+            <div className="space-y-2">
               <label className="label-text">Select Guest</label>
+              <div className="relative">
+                <Search className="w-4 h-4 text-gold-300/60 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={guestSearch}
+                  onChange={(e) => setGuestSearch(e.target.value)}
+                  placeholder="Search guest by Gujarati / English name..."
+                  className="input-field pl-9 py-2 text-xs"
+                />
+              </div>
               <select
                 required
                 value={activeForm.guest_id}
                 onChange={(e) => setActiveForm({ ...activeForm, guest_id: e.target.value })}
                 className="input-field text-sm"
               >
-                <option value="" className="bg-maroon-900">Choose guest...</option>
-                {guests.map((g) => (
+                <option value="" className="bg-maroon-900">
+                  {filteredGuestsForSelect.length
+                    ? `Choose guest (${filteredGuestsForSelect.length} found)...`
+                    : 'No matching guests found'}
+                </option>
+                {filteredGuestsForSelect.map((g) => (
                   <option key={g.id} value={g.id} className="bg-maroon-900">
                     {g.name_gujarati} ({g.name_english})
                   </option>
