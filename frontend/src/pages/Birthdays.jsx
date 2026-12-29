@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { Cake, CheckCircle2, Clock, Download, Edit3, ExternalLink, RefreshCw, RotateCcw, Send, Sparkles, Trash2 } from 'lucide-react';
+import { Cake, CheckCircle2, ChevronDown, Clock, Download, Edit3, ExternalLink, RefreshCw, RotateCcw, Send, Sparkles, Trash2 } from 'lucide-react';
 import { api } from '../lib/api';
 import { getCloudinaryDownloadUrl, optimizeCloudinaryUrl } from '../lib/cloudinary';
 import { formatDobGujarati } from '../lib/gujarati';
@@ -21,6 +21,7 @@ export default function Birthdays() {
   const [wishText, setWishText] = useState('');
   const [wishBusy, setWishBusy] = useState(false);
   const [renderBusy, setRenderBusy] = useState(false);
+  const [expandedId, setExpandedId] = useState(null);
 
   const loadBirthdays = async () => {
     try {
@@ -202,9 +203,10 @@ export default function Birthdays() {
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="space-y-2">
             {paginatedList.map((g) => {
               const poster = g.current_year_poster;
+              const isOpen = expandedId === g.id;
               const badge =
                 g.days_until_birthday === 0
                   ? 'TODAY'
@@ -215,104 +217,112 @@ export default function Birthdays() {
                   : 'No DOB';
 
               return (
-                <div key={g.id} className="glass-panel p-4 flex flex-col gap-3 hover:border-gold-400/35 transition-colors">
-                  <div className="flex items-center gap-3.5">
-                    {g.photo_url ? (
-                      <img
-                        src={optimizeCloudinaryUrl(g.photo_url, 220)}
-                        alt={g.name_english}
-                        loading="lazy"
-                        className="w-14 aspect-[3/4] rounded-xl object-cover border-2 border-gold-400/40 shrink-0"
-                      />
-                    ) : (
-                      <div className="w-14 aspect-[3/4] rounded-xl bg-gold-400/15 border border-gold-400/30 flex items-center justify-center text-gold-300 text-xl font-bold shrink-0">
-                        {(g.name_english || 'G')[0]}
-                      </div>
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="font-bold text-amber-50 truncate">{g.name_gujarati}</p>
-                        <span
-                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${
-                            g.days_until_birthday === 0
-                              ? 'bg-pink-500/25 text-pink-200 border border-pink-400/40'
-                              : g.days_until_birthday === 1
-                              ? 'bg-gold-400/25 text-gold-200 border border-gold-400/40'
-                              : 'bg-white/10 text-amber-100/70'
-                          }`}
-                        >
-                          {badge}
-                        </span>
-                      </div>
-                      <p className="text-xs text-amber-100/65 truncate">{g.name_english}</p>
-                      <p className="text-xs text-gold-300/80 mt-0.5">
+                <div
+                  key={g.id}
+                  className={`glass-panel overflow-hidden transition-all ${
+                    isOpen ? 'border-gold-400/45 bg-[#26060b]/90' : 'hover:border-gold-400/30'
+                  }`}
+                >
+                  {/* Compact Row (no photo loaded until expanded!) */}
+                  <button
+                    type="button"
+                    onClick={() => setExpandedId(isOpen ? null : g.id)}
+                    className="w-full px-4 py-2.5 flex items-center justify-between gap-3 text-left"
+                  >
+                    <div className="min-w-0 flex-1 flex flex-col sm:flex-row sm:items-center sm:gap-3">
+                      <span className="font-bold text-sm text-amber-50 truncate">{g.name_gujarati}</span>
+                      <span className="text-xs text-amber-100/60 truncate">{g.name_english}</span>
+                      <span className="hidden md:inline text-xs text-gold-300/80">
                         {g.dob ? formatDobGujarati(g.dob) : 'DOB missing'}
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Clear Poster Status Pill */}
-                  <div className="flex items-center justify-between text-xs">
-                    {poster?.poster_url ? (
-                      <a
-                        href={poster.poster_url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1.5 text-emerald-300 hover:underline font-medium"
-                      >
-                        <CheckCircle2 className="w-3.5 h-3.5" /> {data.year} Poster Ready (View)
-                      </a>
-                    ) : (
-                      <span className="inline-flex items-center gap-1.5 text-amber-100/55">
-                        <Clock className="w-3.5 h-3.5" /> {data.year} Poster Pending
                       </span>
-                    )}
-                  </div>
+                    </div>
 
-                  <div className="flex flex-wrap gap-2 pt-2 border-t border-gold-400/10">
-                    {poster?.poster_url && (
-                      <>
-                        <a
-                          href={poster.poster_url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="btn-outline text-xs py-1.5 px-2.5"
-                          title="Open Poster"
-                        >
-                          <ExternalLink className="w-3.5 h-3.5" /> Poster
-                        </a>
-                        <a
-                          href={getCloudinaryDownloadUrl(poster.poster_url)}
-                          download={`bday_${g.id}_${data.year}.png`}
-                          className="btn-outline text-xs py-1.5 px-2.5"
-                          title="Download HD PNG"
-                        >
-                          <Download className="w-3.5 h-3.5" />
-                        </a>
-                        <button
-                          type="button"
-                          onClick={() => handleDeletePosterOnly(g)}
-                          className="btn-outline text-xs py-1.5 px-2.5 text-amber-200 hover:border-amber-400/50"
-                          title="Remove Poster (Revert to Pending)"
-                        >
-                          <RotateCcw className="w-3.5 h-3.5" />
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                          g.days_until_birthday === 0
+                            ? 'bg-pink-500/25 text-pink-200 border border-pink-400/40'
+                            : g.days_until_birthday === 1
+                            ? 'bg-gold-400/25 text-gold-200 border border-gold-400/40'
+                            : 'bg-white/10 text-amber-100/70'
+                        }`}
+                      >
+                        {badge}
+                      </span>
+                      <span
+                        className={`hidden sm:inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                          poster?.poster_url
+                            ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/35'
+                            : 'bg-white/10 text-amber-100/60 border-white/10'
+                        }`}
+                      >
+                        {poster?.poster_url ? <CheckCircle2 className="w-3 h-3" /> : <Clock className="w-3 h-3" />}
+                        {poster?.poster_url ? 'Ready' : 'Pending'}
+                      </span>
+                      <ChevronDown
+                        className={`w-4 h-4 text-gold-300/75 transition-transform ${isOpen ? 'rotate-180' : ''}`}
+                      />
+                    </div>
+                  </button>
+
+                  {/* Expanded Drawer: Reveals 3:4 Photo + All Action Buttons */}
+                  {isOpen && (
+                    <div className="px-4 pb-3.5 pt-2.5 border-t border-gold-400/15 flex flex-col sm:flex-row items-start sm:items-center gap-4">
+                      {g.photo_url ? (
+                        <img
+                          src={optimizeCloudinaryUrl(g.photo_url, 220)}
+                          alt={g.name_english}
+                          className="w-16 aspect-[3/4] rounded-xl object-cover border-2 border-gold-400/40 shrink-0"
+                        />
+                      ) : (
+                        <div className="w-16 aspect-[3/4] rounded-xl bg-gold-400/15 border border-gold-400/30 flex items-center justify-center text-gold-300 text-xl font-bold shrink-0">
+                          {(g.name_english || 'G')[0]}
+                        </div>
+                      )}
+
+                      <div className="flex flex-wrap gap-2 flex-1">
+                        {poster?.poster_url && (
+                          <>
+                            <a
+                              href={poster.poster_url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="btn-outline text-xs py-1.5 px-3"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5" /> Poster
+                            </a>
+                            <a
+                              href={getCloudinaryDownloadUrl(poster.poster_url)}
+                              download={`bday_${g.id}_${data.year}.png`}
+                              className="btn-outline text-xs py-1.5 px-3"
+                            >
+                              <Download className="w-3.5 h-3.5" /> Download
+                            </a>
+                            <button
+                              type="button"
+                              onClick={() => handleDeletePosterOnly(g)}
+                              className="btn-outline text-xs py-1.5 px-3 text-amber-200 hover:border-amber-400/50"
+                              title="Remove Poster (Revert to Pending)"
+                            >
+                              <RotateCcw className="w-3.5 h-3.5" /> Pending
+                            </button>
+                          </>
+                        )}
+                        <button onClick={() => openWishModal(g)} className="btn-gold text-xs py-1.5 px-3">
+                          <Sparkles className="w-3.5 h-3.5" /> AI Wish
                         </button>
-                      </>
-                    )}
-                    <button onClick={() => openWishModal(g)} className="btn-gold text-xs py-1.5 flex-1">
-                      <Sparkles className="w-3.5 h-3.5" /> AI Wish
-                    </button>
-                    <Link to={`/birthdays/${g.id}/edit`} className="btn-outline text-xs py-1.5 flex-1">
-                      <Edit3 className="w-3.5 h-3.5" /> Editor
-                    </Link>
-                    <button
-                      onClick={() => handleDeleteGuest(g)}
-                      className="btn-danger text-xs py-1.5 px-2.5"
-                      title="Delete Guest"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
+                        <Link to={`/birthdays/${g.id}/edit`} className="btn-outline text-xs py-1.5 px-3">
+                          <Edit3 className="w-3.5 h-3.5" /> Editor
+                        </Link>
+                        <button
+                          onClick={() => handleDeleteGuest(g)}
+                          className="btn-danger text-xs py-1.5 px-3"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               );
             })}

@@ -45,6 +45,9 @@ export default function ThemeControls({
                   primary_color: preset.primary_color,
                   glow_color: preset.glow_color,
                   accent_color: preset.accent_color,
+                  murti_glow_color: preset.murti_glow_color || '#FFE8A8',
+                  murti_glow_intensity: preset.murti_glow_intensity ?? 55,
+                  murti_glow_radius: preset.murti_glow_radius ?? 460,
                 })
               }
               className={`px-3 py-2 rounded-xl text-xs font-semibold border transition-all flex items-center gap-2 ${

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, RefreshCw, RotateCcw } from 'lucide-react';
 import { api } from '../lib/api';
 import { DEFAULT_ASSETS, DEFAULT_FOOTER, mergeVisitLayers, THEME_PRESETS } from '../lib/gujarati';
 import CanvasEditor from '../components/CanvasEditor';
@@ -15,8 +15,39 @@ export default function VisitEditor() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [rendering, setRendering] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
   const activeTheme = customTheme || template?.theme_json || THEME_PRESETS[0];
+
+  const handleRefetchLatestGuest = async () => {
+    if (!visit?.guest_id) return;
+    setRefreshing(true);
+    try {
+      const latestGuest = await api.get(`/api/guests/${visit.guest_id}`);
+      const freshPhoto = latestGuest.photo_url
+        ? `${latestGuest.photo_url.split('?')[0]}?v=${Date.now()}`
+        : '';
+      setVisit((prev) => ({ ...prev, guests: latestGuest }));
+      setLayers((prev) =>
+        prev.map((l) => {
+          if (l.role === 'guest_photo') return { ...l, src: freshPhoto };
+          if (l.role === 'guest_name') return { ...l, text: latestGuest.name_gujarati || l.text };
+          if (l.role === 'guest_role') return { ...l, text: latestGuest.role_gujarati || l.text };
+          return l;
+        })
+      );
+      toast.success('Fetched latest photo & guest info from DB!');
+    } catch (err) {
+      toast.error(err.message || 'Could not re-fetch guest data.');
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  const handleResetEntireTheme = () => {
+    setCustomTheme({ ...(template?.theme_json || THEME_PRESETS[0]) });
+    toast.success('Reset entire theme colors & glow to global default!');
+  };
 
   useEffect(() => {
     let active = true;
@@ -99,16 +130,27 @@ export default function VisitEditor() {
             Edit Visit Poster — {visit.guests?.name_gujarati}
           </h1>
         </div>
-        {visit.generated_poster_url && (
-          <a
-            href={visit.generated_poster_url}
-            target="_blank"
-            rel="noreferrer"
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleRefetchLatestGuest}
+            disabled={refreshing}
             className="btn-outline text-xs"
           >
-            View Latest Cloudinary PNG
-          </a>
-        )}
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+            {refreshing ? 'Fetching...' : 'Re-fetch Latest Pic'}
+          </button>
+          {visit.generated_poster_url && (
+            <a
+              href={visit.generated_poster_url}
+              target="_blank"
+              rel="noreferrer"
+              className="btn-outline text-xs"
+            >
+              View Latest Cloudinary PNG
+            </a>
+          )}
+        </div>
       </div>
 
       {/* Per-Poster Theme Color Combination Picker */}
@@ -132,13 +174,23 @@ export default function VisitEditor() {
             {preset.label}
           </button>
         ))}
-        <input
-          type="color"
-          title="Custom Roshni Glow Color"
-          value={activeTheme.murti_glow_color || '#FFE8A8'}
-          onChange={(e) => setCustomTheme({ ...activeTheme, murti_glow_color: e.target.value })}
-          className="w-8 h-7 rounded bg-transparent border border-gold-400/30 cursor-pointer ml-auto"
-        />
+        <div className="flex items-center gap-2 ml-auto">
+          <input
+            type="color"
+            title="Custom Roshni Glow Color"
+            value={activeTheme.murti_glow_color || '#FFE8A8'}
+            onChange={(e) => setCustomTheme({ ...activeTheme, murti_glow_color: e.target.value })}
+            className="w-8 h-7 rounded bg-transparent border border-gold-400/30 cursor-pointer"
+          />
+          <button
+            type="button"
+            onClick={handleResetEntireTheme}
+            className="btn-outline text-[11px] py-1 px-2.5"
+            title="Reset entire theme to global default"
+          >
+            <RotateCcw className="w-3 h-3" /> Reset Theme
+          </button>
+        </div>
       </div>
 
       <CanvasEditor

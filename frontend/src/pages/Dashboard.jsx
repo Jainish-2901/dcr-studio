@@ -23,6 +23,7 @@ export default function Dashboard() {
   const [templates, setTemplates] = useState([]);
   const [loading, setLoading] = useState(true);
   const [pushActive, setPushActive] = useState(false);
+  const [expandedVisitId, setExpandedVisitId] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -199,38 +200,74 @@ export default function Dashboard() {
             No visit stories yet. Add a guest and create your first Atithi Vishesh poster!
           </p>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {visits.slice(0, 6).map((v) => (
-              <div key={v.id} className="glass-panel p-3.5 flex items-center gap-3">
-                {v.generated_poster_url ? (
-                  <img
-                    src={optimizeCloudinaryUrl(v.generated_poster_url, 240)}
-                    alt="Poster"
-                    loading="lazy"
-                    className="w-14 h-24 rounded-lg object-cover border border-gold-400/30 shrink-0"
-                  />
-                ) : (
-                  <div className="w-14 h-24 rounded-lg bg-black/40 border border-dashed border-gold-400/25 flex items-center justify-center text-xs text-gold-300/60 shrink-0">
-                    Draft
-                  </div>
-                )}
-                <div className="min-w-0 flex-1">
-                  <p className="font-bold text-sm text-amber-50 truncate">
-                    {v.guests?.name_gujarati || 'Guest'}
-                  </p>
-                  <p className="text-xs text-gold-300/80 mt-0.5">{v.aarti_slot}</p>
-                  <p className="text-[11px] text-amber-100/60 mt-0.5">
-                    {formatDateGujarati(v.visit_date)}
-                  </p>
-                  <Link
-                    to={`/visits/${v.id}/edit`}
-                    className="inline-block text-[11px] font-semibold text-gold-300 hover:underline mt-2"
+          <div className="space-y-2">
+            {visits.slice(0, 6).map((v) => {
+              const isOpen = expandedVisitId === v.id;
+              return (
+                <div
+                  key={v.id}
+                  className={`glass-panel overflow-hidden transition-all ${
+                    isOpen ? 'border-gold-400/45 bg-[#26060b]/90' : 'hover:border-gold-400/30'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setExpandedVisitId(isOpen ? null : v.id)}
+                    className="w-full px-3.5 py-2.5 flex items-center justify-between gap-3 text-left"
                   >
-                    Open in Editor →
-                  </Link>
+                    <div className="min-w-0 flex-1 flex flex-col sm:flex-row sm:items-center sm:gap-3">
+                      <span className="font-bold text-sm text-amber-50 truncate">
+                        {v.guests?.name_gujarati || 'Guest'}
+                      </span>
+                      <span className="text-xs text-gold-300/80 truncate">{v.aarti_slot}</span>
+                      <span className="text-[11px] text-amber-100/60">
+                        {formatDateGujarati(v.visit_date)}
+                      </span>
+                    </div>
+                    <span
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${
+                        v.generated_poster_url
+                          ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/35'
+                          : 'bg-white/10 text-amber-100/60 border-white/10'
+                      }`}
+                    >
+                      {v.generated_poster_url ? 'Ready' : 'Draft'}
+                    </span>
+                  </button>
+
+                  {isOpen && (
+                    <div className="px-3.5 pb-3 pt-2 border-t border-gold-400/15 flex items-center gap-3">
+                      {v.generated_poster_url ? (
+                        <img
+                          src={optimizeCloudinaryUrl(v.generated_poster_url, 220)}
+                          alt="Poster"
+                          className="w-14 aspect-[9/16] rounded-lg object-cover border border-gold-400/35 shrink-0"
+                        />
+                      ) : (
+                        <div className="w-14 aspect-[9/16] rounded-lg bg-black/40 border border-dashed border-gold-400/25 flex items-center justify-center text-[10px] text-gold-300/60 shrink-0">
+                          Draft
+                        </div>
+                      )}
+                      <div className="flex flex-wrap gap-2">
+                        <Link to={`/visits/${v.id}/edit`} className="btn-gold text-xs py-1.5 px-3">
+                          Open in Editor →
+                        </Link>
+                        {v.generated_poster_url && (
+                          <a
+                            href={v.generated_poster_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="btn-outline text-xs py-1.5 px-3"
+                          >
+                            View PNG
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

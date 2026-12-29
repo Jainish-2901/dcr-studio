@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { CalendarHeart, Download, Edit2, Edit3, ExternalLink, Plus, RotateCcw, Search, Send, Trash2 } from 'lucide-react';
+import { CalendarHeart, ChevronDown, Download, Edit2, Edit3, ExternalLink, Plus, RotateCcw, Search, Send, Trash2 } from 'lucide-react';
 import { api } from '../lib/api';
 import { getCloudinaryDownloadUrl, optimizeCloudinaryUrl } from '../lib/cloudinary';
 import { AARTI_SLOTS, formatDateGujarati, formatTimeGujarati } from '../lib/gujarati';
@@ -58,6 +58,7 @@ export default function Visits() {
   const [guestSearch, setGuestSearch] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [renderingId, setRenderingId] = useState(null);
+  const [expandedId, setExpandedId] = useState(null);
 
   const [form, setForm] = usePersistedState('dcr_draft_visit_form', createEmptyVisit());
   const activeForm = editingVisit ? editForm : form;
@@ -244,97 +245,129 @@ export default function Visits() {
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {paginatedVisits.map((v) => (
-              <div key={v.id} className="glass-panel p-4 flex flex-col gap-3 hover:border-gold-400/35 transition-colors">
-                <div className="flex gap-3.5">
-                  {v.generated_poster_url ? (
-                    <a href={v.generated_poster_url} target="_blank" rel="noreferrer" className="shrink-0">
-                      <img
-                        src={optimizeCloudinaryUrl(v.generated_poster_url, 320)}
-                        alt="Visit poster"
-                        loading="lazy"
-                        className="w-20 h-36 rounded-xl object-cover border border-gold-400/35"
-                      />
-                    </a>
-                  ) : (
-                    <div className="w-20 h-36 rounded-xl bg-black/40 border border-dashed border-gold-400/30 flex items-center justify-center text-xs text-gold-300/60 shrink-0">
-                      Draft
-                    </div>
-                  )}
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="font-bold text-amber-50 truncate">
+          <div className="space-y-2">
+            {paginatedVisits.map((v) => {
+              const isOpen = expandedId === v.id;
+              return (
+                <div
+                  key={v.id}
+                  className={`glass-panel overflow-hidden transition-all ${
+                    isOpen ? 'border-gold-400/45 bg-[#26060b]/90' : 'hover:border-gold-400/30'
+                  }`}
+                >
+                  {/* Compact Row (no poster loaded until expanded!) */}
+                  <button
+                    type="button"
+                    onClick={() => setExpandedId(isOpen ? null : v.id)}
+                    className="w-full px-4 py-2.5 flex items-center justify-between gap-3 text-left"
+                  >
+                    <div className="min-w-0 flex-1 flex flex-col sm:flex-row sm:items-center sm:gap-3">
+                      <span className="font-bold text-sm text-amber-50 truncate">
                         {v.guests?.name_gujarati || 'Guest'}
-                      </p>
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-gold-400/15 text-gold-300 border border-gold-400/30 shrink-0">
-                        {v.festival_year}
+                      </span>
+                      <span className="text-xs text-gold-300/85 truncate">{v.aarti_slot}</span>
+                      <span className="text-xs text-amber-100/60 truncate">
+                        {formatDateGujarati(v.visit_date)} • {formatTimeGujarati(v.visit_time)}
                       </span>
                     </div>
-                    <p className="text-xs text-gold-300">{v.aarti_slot}</p>
-                    <p className="text-xs text-amber-100/75">{formatDateGujarati(v.visit_date)}</p>
-                    <p className="text-xs text-amber-100/75">{formatTimeGujarati(v.visit_time)}</p>
-                  </div>
-                </div>
 
-                <div className="flex flex-wrap gap-2 pt-2 border-t border-gold-400/10">
-                  {v.generated_poster_url && (
-                    <>
-                      <a
-                        href={v.generated_poster_url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="btn-outline text-xs py-1.5 px-2.5"
-                        title="Open Poster"
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-gold-400/15 text-gold-300 border border-gold-400/30">
+                        {v.festival_year}
+                      </span>
+                      <span
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                          v.generated_poster_url
+                            ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/35'
+                            : 'bg-white/10 text-amber-100/65 border-white/10'
+                        }`}
                       >
-                        <ExternalLink className="w-3.5 h-3.5" /> Poster
-                      </a>
-                      <a
-                        href={getCloudinaryDownloadUrl(v.generated_poster_url)}
-                        download={`visit_${v.id}_${v.festival_year}.png`}
-                        className="btn-outline text-xs py-1.5 px-2.5"
-                        title="Download HD PNG"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                      </a>
-                      <button
-                        type="button"
-                        onClick={() => handleDeletePosterOnly(v)}
-                        className="btn-outline text-xs py-1.5 px-2.5 text-amber-200 hover:border-amber-400/50"
-                        title="Remove Poster (Revert to Draft)"
-                      >
-                        <RotateCcw className="w-3.5 h-3.5" />
-                      </button>
-                    </>
+                        {v.generated_poster_url ? 'Ready' : 'Draft'}
+                      </span>
+                      <ChevronDown
+                        className={`w-4 h-4 text-gold-300/75 transition-transform ${isOpen ? 'rotate-180' : ''}`}
+                      />
+                    </div>
+                  </button>
+
+                  {/* Expanded Drawer: Reveals Poster + All Action Buttons */}
+                  {isOpen && (
+                    <div className="px-4 pb-3.5 pt-2.5 border-t border-gold-400/15 flex flex-col sm:flex-row items-start sm:items-center gap-4">
+                      {v.generated_poster_url ? (
+                        <a href={v.generated_poster_url} target="_blank" rel="noreferrer" className="shrink-0">
+                          <img
+                            src={optimizeCloudinaryUrl(v.generated_poster_url, 260)}
+                            alt="Visit poster"
+                            className="w-20 aspect-[9/16] rounded-xl object-cover border border-gold-400/40"
+                          />
+                        </a>
+                      ) : (
+                        <div className="w-20 aspect-[9/16] rounded-xl bg-black/40 border border-dashed border-gold-400/30 flex items-center justify-center text-[11px] text-gold-300/60 shrink-0">
+                          Draft
+                        </div>
+                      )}
+
+                      <div className="flex flex-wrap gap-2 flex-1">
+                        {v.generated_poster_url && (
+                          <>
+                            <a
+                              href={v.generated_poster_url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="btn-outline text-xs py-1.5 px-3"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5" /> Poster
+                            </a>
+                            <a
+                              href={getCloudinaryDownloadUrl(v.generated_poster_url)}
+                              download={`visit_${v.id}_${v.festival_year}.png`}
+                              className="btn-outline text-xs py-1.5 px-3"
+                              title="Download HD PNG"
+                            >
+                              <Download className="w-3.5 h-3.5" /> Download
+                            </a>
+                            <button
+                              type="button"
+                              onClick={() => handleDeletePosterOnly(v)}
+                              className="btn-outline text-xs py-1.5 px-3 text-amber-200 hover:border-amber-400/50"
+                              title="Remove Poster (Revert to Draft)"
+                            >
+                              <RotateCcw className="w-3.5 h-3.5" /> Draft
+                            </button>
+                          </>
+                        )}
+                        <Link to={`/visits/${v.id}/edit`} className="btn-outline text-xs py-1.5 px-3">
+                          <Edit3 className="w-3.5 h-3.5" /> Edit Poster
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(v)}
+                          className="btn-outline text-xs py-1.5 px-3"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" /> Details
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleQuickRenderSend(v)}
+                          disabled={renderingId === v.id}
+                          className="btn-gold text-xs py-1.5 px-3"
+                        >
+                          <Send className="w-3.5 h-3.5" />
+                          {renderingId === v.id ? 'Sending...' : 'Send'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(v.id)}
+                          className="btn-danger text-xs py-1.5 px-3"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
                   )}
-                  <Link to={`/visits/${v.id}/edit`} className="btn-outline text-xs py-1.5 flex-1">
-                    <Edit3 className="w-3.5 h-3.5" /> Edit Poster
-                  </Link>
-                  <button
-                    onClick={() => openEditModal(v)}
-                    className="btn-outline text-xs py-1.5 px-2.5"
-                    title="Edit Visit Details"
-                  >
-                    <Edit2 className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    onClick={() => handleQuickRenderSend(v)}
-                    disabled={renderingId === v.id}
-                    className="btn-gold text-xs py-1.5 px-3"
-                    title="Render & Send to Telegram"
-                  >
-                    <Send className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    onClick={() => handleDelete(v.id)}
-                    className="btn-danger text-xs py-1.5 px-2.5"
-                    title="Delete Visit"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
 
           <Pagination

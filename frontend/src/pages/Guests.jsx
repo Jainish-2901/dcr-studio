@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Cake, Edit2, Plus, RotateCcw, Search, Trash2, Upload, Users } from 'lucide-react';
+import { Cake, ChevronDown, Edit2, Plus, RotateCcw, Search, Trash2, Upload, Users } from 'lucide-react';
 import { api, uploadImageToCloudinary } from '../lib/api';
 import { optimizeCloudinaryUrl } from '../lib/cloudinary';
 import { formatDobGujarati } from '../lib/gujarati';
@@ -59,6 +59,7 @@ export default function Guests() {
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [cropFile, setCropFile] = useState(null);
+  const [expandedId, setExpandedId] = useState(null);
 
   const activeForm = editing ? editForm : draftForm;
   const updateForm = (updater) => {
@@ -119,10 +120,14 @@ export default function Guests() {
   const handleCroppedConfirm = async (croppedFile) => {
     setUploading(true);
     try {
-      const res = await uploadImageToCloudinary(croppedFile, 'guests');
-      updateForm((prev) => ({ ...prev, photo_url: res.url }));
+      // Overwrite existing guest image in Cloudinary when editing so old images don't pile up
+      const overwriteId = editing ? `guest_${editing.id}` : null;
+      const res = await uploadImageToCloudinary(croppedFile, 'guests', overwriteId);
+      // Cache-bust query so browser immediately displays overwritten image
+      const freshUrl = overwriteId ? `${res.url}?v=${Date.now()}` : res.url;
+      updateForm((prev) => ({ ...prev, photo_url: freshUrl }));
       setCropFile(null);
-      toast.success('3:4 HD photo cropped & uploaded to Cloudinary!');
+      toast.success(overwriteId ? 'Guest photo updated & overwritten!' : '3:4 HD photo cropped & uploaded!');
     } catch (err) {
       toast.error(err.message || 'Upload failed.');
     } finally {
@@ -229,60 +234,86 @@ export default function Guests() {
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="space-y-2">
             {paginatedGuests.map((g) => {
               const bdayStatus = getBirthdayStatus(g.dob);
+              const isOpen = expandedId === g.id;
               return (
-                <div key={g.id} className="glass-panel p-4 flex flex-col gap-3 hover:border-gold-400/35 transition-colors">
-                  <div className="flex items-center gap-3.5">
-                    {g.photo_url ? (
-                      <img
-                        src={optimizeCloudinaryUrl(g.photo_url, 220)}
-                        alt={g.name_english}
-                        loading="lazy"
-                        className="w-14 aspect-[3/4] rounded-xl object-cover border-2 border-gold-400/40 shrink-0"
-                      />
-                    ) : (
-                      <div className="w-14 aspect-[3/4] rounded-xl bg-gold-400/15 border border-gold-400/30 flex items-center justify-center text-gold-300 text-xl font-bold shrink-0">
-                        {(g.name_english || 'G')[0]}
-                      </div>
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="font-bold text-base text-amber-50 truncate">{g.name_gujarati}</p>
-                        {bdayStatus && (
-                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${bdayStatus.tone}`}>
-                            {bdayStatus.label}
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-xs text-amber-100/65 truncate">{g.name_english}</p>
-                      <p className="text-xs text-gold-300/90 mt-0.5 truncate">{g.role_gujarati}</p>
+                <div
+                  key={g.id}
+                  className={`glass-panel overflow-hidden transition-all ${
+                    isOpen ? 'border-gold-400/45 bg-[#26060b]/90' : 'hover:border-gold-400/30'
+                  }`}
+                >
+                  {/* Compact Row (no image loaded until expanded!) */}
+                  <button
+                    type="button"
+                    onClick={() => setExpandedId(isOpen ? null : g.id)}
+                    className="w-full px-4 py-2.5 flex items-center justify-between gap-3 text-left"
+                  >
+                    <div className="min-w-0 flex-1 flex flex-col sm:flex-row sm:items-center sm:gap-3">
+                      <span className="font-bold text-sm text-amber-50 truncate">{g.name_gujarati}</span>
+                      <span className="text-xs text-amber-100/60 truncate">{g.name_english}</span>
+                      <span className="hidden md:inline text-xs text-gold-300/80 truncate">{g.role_gujarati}</span>
                     </div>
-                  </div>
 
-                  <div className="flex items-center justify-between pt-2 border-t border-gold-400/10 text-xs">
-                    <span className="text-amber-100/70 flex items-center gap-1.5">
-                      <Cake className="w-3.5 h-3.5 text-gold-300/80" />
-                      {g.dob ? formatDobGujarati(g.dob) : 'DOB not set'}
-                    </span>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        onClick={() => openEdit(g)}
-                        title="Edit Guest"
-                        className="p-1.5 rounded-lg hover:bg-white/10 text-gold-200"
-                      >
-                        <Edit2 className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        onClick={() => handleDelete(g)}
-                        title="Delete Guest"
-                        className="p-1.5 rounded-lg hover:bg-red-500/20 text-red-300"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="hidden sm:inline-flex items-center gap-1 text-[11px] text-amber-100/70">
+                        <Cake className="w-3 h-3 text-gold-300/80" />
+                        {g.dob ? formatDobGujarati(g.dob) : '—'}
+                      </span>
+                      {bdayStatus && (
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${bdayStatus.tone}`}>
+                          {bdayStatus.label}
+                        </span>
+                      )}
+                      <ChevronDown
+                        className={`w-4 h-4 text-gold-300/75 transition-transform ${isOpen ? 'rotate-180' : ''}`}
+                      />
                     </div>
-                  </div>
+                  </button>
+
+                  {/* Expanded Drawer: Reveals 3:4 Photo + Actions */}
+                  {isOpen && (
+                    <div className="px-4 pb-3.5 pt-2 border-t border-gold-400/15 flex flex-wrap items-center gap-4">
+                      {g.photo_url ? (
+                        <img
+                          src={optimizeCloudinaryUrl(g.photo_url, 240)}
+                          alt={g.name_english}
+                          className="w-16 aspect-[3/4] rounded-xl object-cover border-2 border-gold-400/40 shrink-0"
+                        />
+                      ) : (
+                        <div className="w-16 aspect-[3/4] rounded-xl bg-gold-400/15 border border-gold-400/30 flex items-center justify-center text-gold-300 text-xl font-bold shrink-0">
+                          {(g.name_english || 'G')[0]}
+                        </div>
+                      )}
+
+                      <div className="min-w-0 flex-1 space-y-1 text-xs">
+                        <p className="text-gold-300 font-semibold">{g.role_gujarati}</p>
+                        <p className="text-amber-100/75 flex items-center gap-1.5">
+                          <Cake className="w-3.5 h-3.5 text-gold-300/80" />
+                          Birthday: {g.dob ? formatDobGujarati(g.dob) : 'DOB not set'}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => openEdit(g)}
+                          className="btn-outline text-xs py-1.5 px-3"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" /> Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(g)}
+                          className="btn-danger text-xs py-1.5 px-3"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" /> Delete
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               );
             })}

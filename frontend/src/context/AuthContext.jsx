@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { api } from '../lib/api';
+import { api, clearApiCache } from '../lib/api';
 
 const AuthContext = createContext(null);
 
@@ -61,6 +61,7 @@ export function AuthProvider({ children }) {
   }, [refreshProfile]);
 
   const signOut = useCallback(async () => {
+    clearApiCache();
     await supabase.auth.signOut();
     setSession(null);
     setUser(null);

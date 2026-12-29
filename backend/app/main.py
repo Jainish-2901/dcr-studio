@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
@@ -46,9 +47,10 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# Attach slowapi limiter
+# Attach slowapi limiter & GZip compression for faster mobile API responses
 app.state.limiter = limiter
 app.add_middleware(SlowAPIMiddleware)
+app.add_middleware(GZipMiddleware, minimum_size=500)
 
 # Strict CORS: allow only FRONTEND_URL (and localhost in development). Never wildcard '*' with credentials.
 allowed_origins = [settings.frontend_url]

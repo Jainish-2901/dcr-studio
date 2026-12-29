@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { ArrowLeft, Sparkles } from 'lucide-react';
+import { ArrowLeft, RefreshCw, RotateCcw, Sparkles } from 'lucide-react';
 import { api } from '../lib/api';
 import { DEFAULT_ASSETS, DEFAULT_FOOTER, mergeBirthdayLayers, THEME_PRESETS } from '../lib/gujarati';
 import CanvasEditor from '../components/CanvasEditor';
@@ -18,8 +18,38 @@ export default function BirthdayEditor() {
   const [saving, setSaving] = useState(false);
   const [rendering, setRendering] = useState(false);
   const [wishBusy, setWishBusy] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
   const activeTheme = customTheme || template?.theme_json || THEME_PRESETS[0];
+
+  const handleRefetchLatestGuest = async () => {
+    setRefreshing(true);
+    try {
+      const latestGuest = await api.get(`/api/guests/${guestId}`);
+      const freshPhoto = latestGuest.photo_url
+        ? `${latestGuest.photo_url.split('?')[0]}?v=${Date.now()}`
+        : '';
+      setGuest(latestGuest);
+      setLayers((prev) =>
+        prev.map((l) => {
+          if (l.role === 'guest_photo') return { ...l, src: freshPhoto };
+          if (l.role === 'guest_name') return { ...l, text: latestGuest.name_gujarati || l.text };
+          if (l.role === 'guest_role') return { ...l, text: latestGuest.role_gujarati || l.text };
+          return l;
+        })
+      );
+      toast.success('Fetched latest photo & guest info from DB!');
+    } catch (err) {
+      toast.error(err.message || 'Could not re-fetch guest data.');
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  const handleResetEntireTheme = () => {
+    setCustomTheme({ ...(template?.theme_json || THEME_PRESETS[0]) });
+    toast.success('Reset entire theme colors & glow to global default!');
+  };
 
   const currentYear = new Date().getFullYear();
 
@@ -151,7 +181,16 @@ export default function BirthdayEditor() {
             Birthday Poster — {guest.name_gujarati}
           </h1>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleRefetchLatestGuest}
+            disabled={refreshing}
+            className="btn-outline text-xs"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+            {refreshing ? 'Fetching...' : 'Re-fetch Latest Pic'}
+          </button>
           <button onClick={handleGenerateWish} disabled={wishBusy} className="btn-outline text-xs">
             <Sparkles className="w-3.5 h-3.5" />
             {wishBusy ? 'Generating...' : 'Generate AI Wish'}
@@ -185,13 +224,23 @@ export default function BirthdayEditor() {
             {preset.label}
           </button>
         ))}
-        <input
-          type="color"
-          title="Custom Roshni Glow Color"
-          value={activeTheme.murti_glow_color || '#FFE8A8'}
-          onChange={(e) => setCustomTheme({ ...activeTheme, murti_glow_color: e.target.value })}
-          className="w-8 h-7 rounded bg-transparent border border-gold-400/30 cursor-pointer ml-auto"
-        />
+        <div className="flex items-center gap-2 ml-auto">
+          <input
+            type="color"
+            title="Custom Roshni Glow Color"
+            value={activeTheme.murti_glow_color || '#FFE8A8'}
+            onChange={(e) => setCustomTheme({ ...activeTheme, murti_glow_color: e.target.value })}
+            className="w-8 h-7 rounded bg-transparent border border-gold-400/30 cursor-pointer"
+          />
+          <button
+            type="button"
+            onClick={handleResetEntireTheme}
+            className="btn-outline text-[11px] py-1 px-2.5"
+            title="Reset entire theme to global default"
+          >
+            <RotateCcw className="w-3 h-3" /> Reset Theme
+          </button>
+        </div>
       </div>
 
       <CanvasEditor

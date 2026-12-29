@@ -3,6 +3,24 @@ import { supabase } from './supabase';
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000').replace(/\/$/, '');
 
+// Lightweight in-memory GET cache (TTL: 60s) for instant tab/page switching
+const GET_CACHE_TTL_MS = 60_000;
+const getCache = new Map();
+
+function invalidateCacheForPath(path) {
+  const base = path.split('?')[0];
+  const resource = base.split('/').slice(0, 3).join('/'); // e.g. /api/guests
+  for (const key of getCache.keys()) {
+    if (key.startsWith(resource) || key === '/api/birthdays' || key === '/api/visits') {
+      getCache.delete(key);
+    }
+  }
+}
+
+export function clearApiCache() {
+  getCache.clear();
+}
+
 async function getAuthHeader() {
   const { data } = await supabase.auth.getSession();
   const token = data?.session?.access_token;
@@ -10,6 +28,16 @@ async function getAuthHeader() {
 }
 
 export async function apiRequest(path, options = {}) {
+  const method = (options.method || 'GET').toUpperCase();
+
+  // Serve cached GET immediately when fresh
+  if (method === 'GET' && !options.skipCache) {
+    const cached = getCache.get(path);
+    if (cached && Date.now() - cached.ts < GET_CACHE_TTL_MS) {
+      return cached.data;
+    }
+  }
+
   const headers = {
     ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
     ...(await getAuthHeader()),
@@ -28,6 +56,7 @@ export async function apiRequest(path, options = {}) {
   }
 
   if (response.status === 401) {
+    clearApiCache();
     await supabase.auth.signOut();
     if (window.location.pathname !== '/login') {
       window.location.href = '/login';
@@ -47,7 +76,15 @@ export async function apiRequest(path, options = {}) {
   }
 
   if (response.status === 204) return null;
-  return response.json();
+  const data = await response.json();
+
+  if (method === 'GET') {
+    getCache.set(path, { data, ts: Date.now() });
+  } else {
+    invalidateCacheForPath(path);
+  }
+
+  return data;
 }
 
 export const api = {
@@ -69,7 +106,7 @@ export const api = {
     }),
 };
 
-export async function uploadImageToCloudinary(file, folder = 'guests') {
+export async function uploadImageToCloudinary(file, folder = 'guests', publicId = null) {
   const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
   const allowedExts = ['.jpg', '.jpeg', '.png', '.webp'];
   const lowerName = (file.name || '').toLowerCase();
@@ -83,20 +120,11 @@ export async function uploadImageToCloudinary(file, folder = 'guests') {
   }
   const formData = new FormData();
   formData.append('file', file);
-  return api.post(`/api/uploads/image?folder=${encodeURIComponent(folder)}`, formData);
+  const idParam = publicId ? `&public_id=${encodeURIComponent(publicId)}` : '';
+  return api.post(`/api/uploads/image?folder=${encodeURIComponent(folder)}${idParam}`, formData);
 }
 
 export async function checkAuthRateLimit() {
-  try {
-    await fetch(`${API_BASE}/api/auth/rate-limit-check`, { method: 'POST' }).then((res) => {
-      if (res.status === 429) {
-        const msg = 'Too many auth attempts. Please wait 15 minutes and try again.';
-        toast.error(msg);
-        throw new Error(msg);
-      }
-    });
-  } catch (err) {
-    if (err.message?.includes('Too many')) throw err;
-    // Do not block login if backend cold-starts/unreachable
-  }
+  // Non-blocking warm-up ping so email login never stalls when Render is waking up
+  fetch(`${API_BASE}/api/auth/rate-limit-check`, { method: 'POST' }).catch(() => {});
 }

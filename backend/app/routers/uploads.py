@@ -16,10 +16,17 @@ router = APIRouter(prefix="/api/uploads", tags=["uploads"])
 async def upload_image(
     request: Request,
     folder: Literal["guests", "templates"] = Query(default="guests"),
+    public_id: str | None = Query(default=None, max_length=120),
     file: UploadFile = File(...),
     user: dict[str, Any] = Depends(verify_supabase_jwt),
 ) -> dict[str, str]:
     raw_bytes = await validate_image_upload(file)
     target_folder = f"dcr-studio/{folder}"
-    url = upload_asset_image(raw_bytes, folder=target_folder)
+    safe_id = None
+    if public_id:
+        # Allow only safe alphanumeric/dash/underscore IDs
+        cleaned = "".join(c for c in public_id if c.isalnum() or c in ("_", "-"))
+        if cleaned:
+            safe_id = cleaned
+    url = upload_asset_image(raw_bytes, folder=target_folder, public_id=safe_id)
     return {"url": url, "folder": target_folder}

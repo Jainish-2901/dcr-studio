@@ -512,7 +512,7 @@ export default function CanvasEditor({
         </div>
 
         <div
-          className="rounded-2xl overflow-hidden border border-gold-400/35 shadow-2xl shadow-black/60 bg-black/50"
+          className="rounded-2xl overflow-hidden border border-gold-400/35 shadow-2xl shadow-black/60 bg-black/50 touch-pan-y"
           style={{ width: CANVAS_W * scale, height: CANVAS_H * scale }}
         >
           <Stage
@@ -521,6 +521,7 @@ export default function CanvasEditor({
             height={CANVAS_H * scale}
             scaleX={scale}
             scaleY={scale}
+            preventDefault={false}
             onMouseDown={(e) => {
               if (e.target === e.target.getStage()) setSelectedId(null);
             }}

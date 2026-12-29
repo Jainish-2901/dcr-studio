@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
 import hmac
+import time
 from typing import Any
 
 import jwt
@@ -14,6 +16,10 @@ from slowapi.util import get_remote_address
 from app.config import get_settings
 
 bearer_scheme = HTTPBearer(auto_error=False)
+
+# Short in-memory cache of SHA-256(token) -> (payload, expires_at) to avoid redundant Auth API round-trips
+_TOKEN_CACHE_TTL = 60.0
+_token_cache: dict[str, tuple[dict[str, Any], float]] = {}
 
 
 def get_rate_limit_key(request: Request) -> str:
@@ -67,7 +73,15 @@ def verify_supabase_jwt(
             # Fall through to Supabase Auth verification (supports newer ES256/asymmetric keys)
             pass
 
-    # Fallback: verify directly with Supabase Auth using SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY
+    # Fallback: verify directly with Supabase Auth (with 60s hashed token cache for fast API responses)
+    token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+    now = time.monotonic()
+    cached = _token_cache.get(token_hash)
+    if cached and cached[1] > now:
+        cached_payload = cached[0]
+        request.state.user_id = cached_payload["sub"]
+        return cached_payload
+
     try:
         from app.services.supabase_client import get_supabase
 
@@ -78,12 +92,17 @@ def verify_supabase_jwt(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid or expired authentication token.",
             )
-        request.state.user_id = str(supa_user.id)
-        return {
+        user_payload = {
             "sub": str(supa_user.id),
             "email": getattr(supa_user, "email", ""),
             "role": getattr(supa_user, "role", "authenticated"),
         }
+        # Prune expired entries occasionally
+        if len(_token_cache) > 500:
+            _token_cache.clear()
+        _token_cache[token_hash] = (user_payload, now + _TOKEN_CACHE_TTL)
+        request.state.user_id = user_payload["sub"]
+        return user_payload
     except HTTPException:
         raise
     except Exception:
