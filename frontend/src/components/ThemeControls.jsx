@@ -178,7 +178,7 @@ export default function ThemeControls({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <div>
-              <label className="label-text">Roshni Color</label>
+              <label className="label-text">Glow Color</label>
               <input
                 type="color"
                 value={theme.murti_glow_color || '#FFE8A8'}
@@ -226,6 +226,78 @@ export default function ThemeControls({
               step={4}
               onChange={(val) => onAssetsChange({ ...assets, murti_offset_x: val })}
             />
+          </div>
+
+          {/* Independent Roshni Rays Controls */}
+          <div className="pt-3 border-t border-gold-400/15 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-bold text-gold-200 flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5" /> Roshni Rays Controls
+              </p>
+              <label className="inline-flex items-center gap-2 text-xs text-amber-100/90 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={theme.rays_enabled !== false}
+                  onChange={(e) => onThemeChange({ ...theme, rays_enabled: e.target.checked })}
+                  className="rounded accent-gold-400 w-4 h-4"
+                />
+                <span>Show Rays</span>
+              </label>
+            </div>
+
+            {theme.rays_enabled !== false && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                <div>
+                  <label className="label-text">Rays Color</label>
+                  <input
+                    type="color"
+                    value={theme.rays_color || theme.murti_glow_color || '#FFE8A8'}
+                    onChange={(e) => onThemeChange({ ...theme, rays_color: e.target.value })}
+                    className="w-full h-10 rounded-lg bg-transparent border border-gold-400/25 cursor-pointer"
+                  />
+                </div>
+                <RangeControl
+                  label={`Rays Intensity (${theme.rays_intensity ?? theme.murti_glow_intensity ?? 55}%)`}
+                  value={theme.rays_intensity ?? theme.murti_glow_intensity ?? 55}
+                  min={0}
+                  max={100}
+                  step={2}
+                  onChange={(val) => onThemeChange({ ...theme, rays_intensity: val })}
+                />
+                <RangeControl
+                  label={`Rays Count (${theme.rays_count ?? 24})`}
+                  value={theme.rays_count ?? 24}
+                  min={8}
+                  max={48}
+                  step={2}
+                  onChange={(val) => onThemeChange({ ...theme, rays_count: val })}
+                />
+                <RangeControl
+                  label={`Rays Length (${theme.rays_length ?? Math.round((theme.murti_glow_radius ?? 460) * 1.3)}px)`}
+                  value={theme.rays_length ?? Math.round((theme.murti_glow_radius ?? 460) * 1.3)}
+                  min={250}
+                  max={900}
+                  step={10}
+                  onChange={(val) => onThemeChange({ ...theme, rays_length: val })}
+                />
+                <RangeControl
+                  label={`Rays Width (${theme.rays_width ?? 28}px)`}
+                  value={theme.rays_width ?? 28}
+                  min={8}
+                  max={60}
+                  step={2}
+                  onChange={(val) => onThemeChange({ ...theme, rays_width: val })}
+                />
+                <RangeControl
+                  label={`Rays Rotate (${theme.rays_rotation ?? 0}°)`}
+                  value={theme.rays_rotation ?? 0}
+                  min={0}
+                  max={360}
+                  step={5}
+                  onChange={(val) => onThemeChange({ ...theme, rays_rotation: val })}
+                />
+              </div>
+            )}
           </div>
         </div>
       )}

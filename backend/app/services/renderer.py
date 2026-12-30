@@ -242,8 +242,22 @@ def build_poster_html(
 
     glow_inner = _hex_to_rgba(murti_glow_color, min(1.0, murti_glow_intensity * 1.35))
     glow_mid = _hex_to_rgba(murti_glow_color, min(0.68, murti_glow_intensity * 0.78))
-    ray_color = _hex_to_rgba(murti_glow_color, min(0.75, murti_glow_intensity * 0.90))
-    ray_soft = _hex_to_rgba(murti_glow_color, min(0.32, murti_glow_intensity * 0.40))
+
+    # Independent Roshni Rays controls
+    rays_enabled = theme.get("rays_enabled", True) is not False
+    rays_color = str(theme.get("rays_color") or murti_glow_color)
+    rays_intensity = float(theme.get("rays_intensity", theme.get("murti_glow_intensity", 55))) / 100.0
+    rays_count = max(4, min(60, int(theme.get("rays_count", 24))))
+    rays_length = float(theme.get("rays_length", murti_glow_radius * 1.3))
+    rays_rotation = float(theme.get("rays_rotation", 0))
+    step_deg = 360.0 / rays_count
+    ray_color = _hex_to_rgba(rays_color, min(1.0, rays_intensity * 0.95))
+    ray_bg_css = (
+        f"repeating-conic-gradient(from {rays_rotation:.1f}deg, {ray_color} 0deg {step_deg * 0.46:.2f}deg, transparent {step_deg * 0.46:.2f}deg {step_deg:.2f}deg),"
+        if rays_enabled and rays_intensity > 0
+        else ""
+    )
+    halo_diameter = max(murti_glow_radius * 2.45, rays_length * 2.0)
 
     # Customizable logo border, glow & exact X/Y/Size placement
     logo_x = float(assets.get("logo_x", 44))
@@ -438,15 +452,11 @@ def build_poster_html(
       top: 50%;
       left: 50%;
       transform: translate(calc(-50% + {murti_offset_x:.0f}px), calc(-50% + {murti_offset_y:.0f}px)) scale({murti_scale});
-      width: {murti_glow_radius * 2.45:.0f}px;
-      height: {murti_glow_radius * 2.45:.0f}px;
+      width: {halo_diameter:.0f}px;
+      height: {halo_diameter:.0f}px;
       border-radius: 50%;
       background:
-        repeating-conic-gradient(
-          from 0deg,
-          {ray_color} 0deg 7deg,
-          transparent 7deg 15deg
-        ),
+        {ray_bg_css}
         radial-gradient(circle, {glow_inner} 0%, {glow_mid} 45%, transparent 74%);
       -webkit-mask-image: radial-gradient(circle, rgba(0,0,0,1) 0%, rgba(0,0,0,0.85) 54%, transparent 78%);
       mask-image: radial-gradient(circle, rgba(0,0,0,1) 0%, rgba(0,0,0,0.85) 54%, transparent 78%);

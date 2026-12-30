@@ -35,6 +35,7 @@ import {
   Unlock,
 } from 'lucide-react';
 import { uploadImageToCloudinary } from '../lib/api';
+import RangeControl from './RangeControl';
 import {
   createExtraImageLayer,
   createExtraTextLayer,
@@ -123,8 +124,25 @@ function CanvasImageNode({ layer, isSelected, onSelect, onChange }) {
               stroke={layer.stroke || '#FFF8E1'}
               strokeWidth={Number(layer.strokeWidth || 0)}
               shadowColor={layer.shadowColor || '#F5C451'}
-              shadowBlur={Math.min(Number(layer.shadowBlur || 0), 22)}
-              shadowOpacity={Number(layer.shadowBlur || 0) > 0 ? 0.78 : 0}
+              shadowBlur={Number(layer.shadowBlur || 0)}
+              shadowOpacity={
+                Number(layer.shadowBlur || 0) > 0
+                  ? Math.min(1, Number(layer.shadowOpacity ?? 90) / 100)
+                  : 0
+              }
+            />
+          )}
+          {/* Cutout mode: stacked contour highlight pass for strong, vibrant person glow! */}
+          {layer.cutoutMode && Number(layer.shadowBlur || 0) > 0 && (
+            <KonvaImage
+              image={img}
+              width={w}
+              height={h}
+              opacity={0.85}
+              shadowColor={layer.shadowColor || '#F5C451'}
+              shadowBlur={Number(layer.shadowBlur || 0)}
+              shadowOpacity={Math.min(1, Number(layer.shadowOpacity ?? 95) / 100)}
+              listening={false}
             />
           )}
           <KonvaImage
@@ -133,8 +151,12 @@ function CanvasImageNode({ layer, isSelected, onSelect, onChange }) {
             height={h}
             cornerRadius={layer.cutoutMode ? 0 : Number(layer.cornerRadius || 0)}
             shadowColor={layer.cutoutMode ? layer.shadowColor || '#F5C451' : undefined}
-            shadowBlur={layer.cutoutMode ? Math.min(Number(layer.shadowBlur || 0), 12) : 0}
-            shadowOpacity={layer.cutoutMode && Number(layer.shadowBlur || 0) > 0 ? 0.65 : 0}
+            shadowBlur={layer.cutoutMode ? Math.min(Number(layer.shadowBlur || 0) * 0.65, 65) : 0}
+            shadowOpacity={
+              layer.cutoutMode && Number(layer.shadowBlur || 0) > 0
+                ? Math.min(1, Number(layer.shadowOpacity ?? 95) / 100)
+                : 0
+            }
           />
         </Group>
       ) : (
@@ -277,6 +299,15 @@ function HeaderAssetsPreview({ assets, theme, accent, onAssetsChange }) {
   const glowIntensity = Number(theme?.murti_glow_intensity ?? 55) / 100;
   const glowRadius = Number(theme?.murti_glow_radius ?? 460);
 
+  // Independent Roshni Rays controls behind Ganpati Dada
+  const raysEnabled = theme?.rays_enabled !== false;
+  const raysColor = theme?.rays_color || glowColor;
+  const raysIntensity = Number(theme?.rays_intensity ?? Math.round(glowIntensity * 100)) / 100;
+  const raysCount = Math.max(4, Math.min(60, Number(theme?.rays_count ?? 24)));
+  const raysLength = Number(theme?.rays_length ?? Math.round(glowRadius * 1.3));
+  const raysWidth = Number(theme?.rays_width ?? 28);
+  const raysRotation = Number(theme?.rays_rotation ?? 0);
+
   // Larger centered hero Ganpati Murti (top: 248, box height: 820, maxW: 880)
   let murtiW = 610 * murtiScale;
   let murtiH = 810 * murtiScale;
@@ -384,50 +415,56 @@ function HeaderAssetsPreview({ assets, theme, accent, onAssetsChange }) {
         )}
       </Group>
 
-      {/* Radiant Halo + Bright Golden Roshni Rays — LOCKED to Ganpati Dada's center! */}
-      {glowIntensity > 0 && (
+      {/* Radiant Halo + Independently Controllable Golden Roshni Rays — LOCKED to Ganpati Dada's center! */}
+      {(glowIntensity > 0 || (raysEnabled && raysIntensity > 0)) && (
         <Group x={murtiX + murtiW / 2} y={murtiY + murtiH * 0.48} listening={false}>
-          <Circle
-            x={0}
-            y={0}
-            radius={glowRadius * 1.22 * murtiScale}
-            fillRadialGradientStartPoint={{ x: 0, y: 0 }}
-            fillRadialGradientEndPoint={{ x: 0, y: 0 }}
-            fillRadialGradientStartRadius={12}
-            fillRadialGradientEndRadius={glowRadius * 1.22 * murtiScale}
-            fillRadialGradientColorStops={[
-              0,
-              hexToRgba(glowColor, Math.min(1, glowIntensity * 1.35)),
-              0.38,
-              hexToRgba(glowColor, Math.min(0.68, glowIntensity * 0.78)),
-              0.7,
-              hexToRgba(glowColor, Math.min(0.28, glowIntensity * 0.34)),
-              1,
-              'rgba(0, 0, 0, 0)',
-            ]}
-          />
-          {Array.from({ length: 24 }).map((_, i) => {
-            const angle = i * 15;
-            const len = (i % 2 === 0 ? glowRadius * 1.3 : glowRadius * 0.98) * murtiScale;
-            const halfW = (i % 2 === 0 ? 28 : 16) * murtiScale;
-            return (
-              <Path
-                key={i}
-                data={`M0,0 L${len},-${halfW} L${len},${halfW} Z`}
-                rotation={angle}
-                fillLinearGradientStartPoint={{ x: 0, y: 0 }}
-                fillLinearGradientEndPoint={{ x: len, y: 0 }}
-                fillLinearGradientColorStops={[
-                  0,
-                  hexToRgba(glowColor, Math.min(0.76, glowIntensity * 0.92)),
-                  0.52,
-                  hexToRgba(glowColor, Math.min(0.36, glowIntensity * 0.44)),
-                  1,
-                  'rgba(0, 0, 0, 0)',
-                ]}
-              />
-            );
-          })}
+          {glowIntensity > 0 && (
+            <Circle
+              x={0}
+              y={0}
+              radius={glowRadius * 1.22 * murtiScale}
+              fillRadialGradientStartPoint={{ x: 0, y: 0 }}
+              fillRadialGradientEndPoint={{ x: 0, y: 0 }}
+              fillRadialGradientStartRadius={12}
+              fillRadialGradientEndRadius={glowRadius * 1.22 * murtiScale}
+              fillRadialGradientColorStops={[
+                0,
+                hexToRgba(glowColor, Math.min(1, glowIntensity * 1.35)),
+                0.38,
+                hexToRgba(glowColor, Math.min(0.68, glowIntensity * 0.78)),
+                0.7,
+                hexToRgba(glowColor, Math.min(0.28, glowIntensity * 0.34)),
+                1,
+                'rgba(0, 0, 0, 0)',
+              ]}
+            />
+          )}
+          {raysEnabled && raysIntensity > 0 && (
+            <Group rotation={raysRotation}>
+              {Array.from({ length: raysCount }).map((_, i) => {
+                const angle = i * (360 / raysCount);
+                const len = (i % 2 === 0 ? raysLength : raysLength * 0.78) * murtiScale;
+                const halfW = (i % 2 === 0 ? raysWidth : Math.max(4, raysWidth * 0.58)) * murtiScale;
+                return (
+                  <Path
+                    key={i}
+                    data={`M0,0 L${len},-${halfW} L${len},${halfW} Z`}
+                    rotation={angle}
+                    fillLinearGradientStartPoint={{ x: 0, y: 0 }}
+                    fillLinearGradientEndPoint={{ x: len, y: 0 }}
+                    fillLinearGradientColorStops={[
+                      0,
+                      hexToRgba(raysColor, Math.min(1, raysIntensity * 0.95)),
+                      0.52,
+                      hexToRgba(raysColor, Math.min(0.6, raysIntensity * 0.48)),
+                      1,
+                      'rgba(0, 0, 0, 0)',
+                    ]}
+                  />
+                );
+              })}
+            </Group>
+          )}
         </Group>
       )}
 
@@ -1082,15 +1119,22 @@ export default function CanvasEditor({
                   />
                 </div>
               </div>
-              <div>
-                <label className="label-text">Image Glow Blur ({selectedLayer.shadowBlur || 0}px)</label>
-                <input
-                  type="range"
-                  min={0}
-                  max={50}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <RangeControl
+                  label={`Highlight Glow Blur (${selectedLayer.shadowBlur || 0}px)`}
                   value={selectedLayer.shadowBlur || 0}
-                  onChange={(e) => updateLayer({ ...selectedLayer, shadowBlur: Number(e.target.value) })}
-                  className="w-full accent-gold-400"
+                  min={0}
+                  max={120}
+                  step={2}
+                  onChange={(val) => updateLayer({ ...selectedLayer, shadowBlur: val })}
+                />
+                <RangeControl
+                  label={`Highlight Strength (${selectedLayer.shadowOpacity ?? 95}%)`}
+                  value={selectedLayer.shadowOpacity ?? 95}
+                  min={0}
+                  max={100}
+                  step={2}
+                  onChange={(val) => updateLayer({ ...selectedLayer, shadowOpacity: val })}
                 />
               </div>
             </div>
