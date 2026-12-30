@@ -1,14 +1,24 @@
 import React, { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Image as ImageIcon, Save, Sparkles, Upload } from 'lucide-react';
+import { CheckCircle2, CloudUpload, Image as ImageIcon, Save, Sparkles, Upload } from 'lucide-react';
 import { api, uploadImageToCloudinary } from '../lib/api';
-import { DEFAULT_ASSETS } from '../lib/gujarati';
+import { DEFAULT_ASSETS, toGujaratiDigits } from '../lib/gujarati';
+import YearPicker from '../components/YearPicker';
+
+const isCloudUrl = (url) => Boolean(url && String(url).includes('res.cloudinary.com'));
 
 export default function Assets() {
-  const [templates, setTemplates] = useState([]);
-  const [assets, setAssets] = useState({ ...DEFAULT_ASSETS });
-  const [selectedYear, setSelectedYear] = useState(String(new Date().getFullYear()));
-  const [loading, setLoading] = useState(true);
+  const cachedTpls = api.getCached('/api/templates');
+  const initialDef = cachedTpls?.find((t) => t.type === 'event' && t.is_default) || cachedTpls?.[0];
+
+  const [templates, setTemplates] = useState(cachedTpls || []);
+  const [assets, setAssets] = useState(() =>
+    initialDef?.assets_json ? { ...DEFAULT_ASSETS, ...initialDef.assets_json } : { ...DEFAULT_ASSETS }
+  );
+  const [selectedYear, setSelectedYear] = useState(() =>
+    String(initialDef?.festival_year || new Date().getFullYear())
+  );
+  const [loading, setLoading] = useState(() => !cachedTpls);
   const [saving, setSaving] = useState(false);
   const [uploadingKey, setUploadingKey] = useState(null);
 
@@ -22,10 +32,39 @@ export default function Assets() {
         if (def?.assets_json) {
           setAssets({ ...DEFAULT_ASSETS, ...def.assets_json });
         }
+        if (def?.festival_year) {
+          setSelectedYear(String(def.festival_year));
+        }
       })
       .catch((err) => toast.error(err.message || 'Could not load global assets.'))
       .finally(() => setLoading(false));
   }, []);
+
+  const persistAssetsToAllTemplates = async (nextAssets, targetYear = selectedYear) => {
+    if (!templates.length) return;
+    await Promise.all(
+      templates.map((tpl) => {
+        const mergedAssets = {
+          ...(tpl.assets_json || {}),
+          ...nextAssets,
+          // Preserve Event vs Birthday year row toggle
+          show_year_row: tpl.type === 'event' ? nextAssets.show_year_row !== false : false,
+        };
+        return api.put(`/api/templates/${tpl.id}`, {
+          festival_year: Number(targetYear) || tpl.festival_year || 2026,
+          assets_json: mergedAssets,
+        });
+      })
+    );
+  };
+
+  const handleYearChange = (yr) => {
+    setSelectedYear(yr);
+    setAssets((prev) => ({
+      ...prev,
+      festival_year: toGujaratiDigits(yr),
+    }));
+  };
 
   const handleUploadAsset = async (key, file, publicId) => {
     if (!file) return;
@@ -33,11 +72,31 @@ export default function Assets() {
     try {
       const res = await uploadImageToCloudinary(file, 'templates', publicId);
       const freshUrl = `${res.url}?v=${Date.now()}`;
-      setAssets((prev) => ({ ...prev, [key]: freshUrl }));
-      toast.success(key === 'logo_url' ? 'Official logo uploaded & overwritten!' : `Murti (${selectedYear}) uploaded!`);
+      const nextAssets = { ...assets, [key]: freshUrl };
+      setAssets(nextAssets);
+      await persistAssetsToAllTemplates(nextAssets, selectedYear);
+      toast.success(
+        key === 'logo_url'
+          ? 'Official Logo uploaded & synced globally!'
+          : `Murti (${selectedYear}) uploaded & synced globally!`
+      );
     } catch (err) {
       toast.error(err.message || 'Upload failed.');
     } finally {
+      setUploadingKey(null);
+    }
+  };
+
+  const handlePushLocalDefaultToCloud = async (key, localPath, publicId) => {
+    setUploadingKey(key);
+    try {
+      const resp = await fetch(localPath);
+      if (!resp.ok) throw new Error('Could not read default asset file.');
+      const blob = await resp.blob();
+      const file = new File([blob], `${publicId}.png`, { type: 'image/png' });
+      await handleUploadAsset(key, file, publicId);
+    } catch (err) {
+      toast.error(err.message || 'Sync failed.');
       setUploadingKey(null);
     }
   };
@@ -50,20 +109,7 @@ export default function Assets() {
     }
     setSaving(true);
     try {
-      await Promise.all(
-        templates.map((tpl) => {
-          const mergedAssets = {
-            ...(tpl.assets_json || {}),
-            ...assets,
-            // Preserve Event vs Birthday year row toggle
-            show_year_row: tpl.type === 'event' ? assets.show_year_row !== false : false,
-          };
-          return api.put(`/api/templates/${tpl.id}`, {
-            festival_year: Number(selectedYear) || tpl.festival_year || 2026,
-            assets_json: mergedAssets,
-          });
-        })
-      );
+      await persistAssetsToAllTemplates(assets, selectedYear);
       toast.success(`Global assets applied to all ${templates.length} template(s)!`);
     } catch (err) {
       toast.error(err.message || 'Could not update templates.');
@@ -71,6 +117,9 @@ export default function Assets() {
       setSaving(false);
     }
   };
+
+  const logoCloudReady = isCloudUrl(assets.logo_url);
+  const murtiCloudReady = isCloudUrl(assets.murti_url);
 
   return (
     <div className="w-full space-y-6">
@@ -93,10 +142,17 @@ export default function Assets() {
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
             {/* Mandal Logo Card */}
             <div className="glass-card p-5 space-y-4">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <h2 className="font-display font-bold text-base text-gold-200">Official Mandal Logo</h2>
-                <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-gold-400/15 text-gold-300 border border-gold-400/30">
-                  Overwrites
+                <span
+                  className={`inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${
+                    logoCloudReady
+                      ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/35'
+                      : 'bg-amber-500/15 text-amber-200 border-amber-400/30'
+                  }`}
+                >
+                  {logoCloudReady && <CheckCircle2 className="w-3 h-3" />}
+                  {logoCloudReady ? 'Cloud Synced' : 'Local Default'}
                 </span>
               </div>
 
@@ -121,39 +177,60 @@ export default function Assets() {
                 </div>
                 <div className="flex-1 w-full space-y-3 text-center sm:text-left">
                   <p className="text-xs text-amber-100/70">
-                    Used on every Event Visit Story, Birthday poster, and header.
+                    Stored centrally in cloud storage (<code className="text-gold-300">dcr_logo_official</code>). Used across all Visit &amp; Birthday posters.
                   </p>
-                  <label className="btn-outline text-xs cursor-pointer">
-                    <Upload className="w-4 h-4" />
-                    {uploadingKey === 'logo_url' ? 'Uploading...' : 'Upload / Replace Logo PNG'}
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      className="hidden"
-                      onChange={(e) => handleUploadAsset('logo_url', e.target.files?.[0], 'dcr_logo_official')}
-                    />
-                  </label>
+                  <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+                    <label className="btn-outline text-xs cursor-pointer">
+                      <Upload className="w-4 h-4" />
+                      {uploadingKey === 'logo_url' ? 'Uploading...' : 'Upload / Replace Logo PNG'}
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        className="hidden"
+                        onChange={(e) => handleUploadAsset('logo_url', e.target.files?.[0], 'dcr_logo_official')}
+                      />
+                    </label>
+                    {!logoCloudReady && (
+                      <button
+                        type="button"
+                        disabled={Boolean(uploadingKey)}
+                        onClick={() =>
+                          handlePushLocalDefaultToCloud(
+                            'logo_url',
+                            '/assets/dcr-logo.png',
+                            'dcr_logo_official'
+                          )
+                        }
+                        className="btn-gold text-xs"
+                      >
+                        <CloudUpload className="w-4 h-4" />
+                        {uploadingKey === 'logo_url' ? 'Syncing...' : 'Save Current to Cloud'}
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>
 
             {/* Yearly Ganpati Dada Murti Card */}
             <div className="glass-card p-5 space-y-4">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="font-display font-bold text-base text-gold-200">
-                  Ganpati Dada Murti ({selectedYear})
-                </h2>
-                <select
-                  value={selectedYear}
-                  onChange={(e) => setSelectedYear(e.target.value)}
-                  className="input-field py-1 px-2.5 text-xs w-28"
-                >
-                  {[2025, 2026, 2027, 2028, 2029, 2030].map((yr) => (
-                    <option key={yr} value={yr} className="bg-maroon-900">
-                      {yr}
-                    </option>
-                  ))}
-                </select>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <h2 className="font-display font-bold text-base text-gold-200">
+                    Ganpati Dada Murti ({selectedYear})
+                  </h2>
+                  <span
+                    className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                      murtiCloudReady
+                        ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/35'
+                        : 'bg-amber-500/15 text-amber-200 border-amber-400/30'
+                    }`}
+                  >
+                    {murtiCloudReady && <CheckCircle2 className="w-3 h-3" />}
+                    {murtiCloudReady ? 'Cloud Synced' : 'Local Default'}
+                  </span>
+                </div>
+                <YearPicker value={selectedYear} onChange={handleYearChange} allowAll={false} />
               </div>
 
               <div className="flex flex-col sm:flex-row items-center gap-5">
@@ -167,20 +244,39 @@ export default function Assets() {
                 <div className="flex-1 w-full space-y-3 text-center sm:text-left">
                   <p className="text-xs text-amber-100/70">
                     Upload a transparent PNG of this year&apos;s Bappa Murti. Saved under{' '}
-                    <code className="text-gold-300">murti_{selectedYear}</code>.
+                    <code className="text-gold-300">murti_{selectedYear}</code> and synced automatically.
                   </p>
-                  <label className="btn-gold text-xs cursor-pointer">
-                    <Sparkles className="w-4 h-4" />
-                    {uploadingKey === 'murti_url' ? 'Uploading...' : `Upload ${selectedYear} Murti PNG`}
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      className="hidden"
-                      onChange={(e) =>
-                        handleUploadAsset('murti_url', e.target.files?.[0], `murti_${selectedYear}`)
-                      }
-                    />
-                  </label>
+                  <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+                    <label className="btn-gold text-xs cursor-pointer">
+                      <Sparkles className="w-4 h-4" />
+                      {uploadingKey === 'murti_url' ? 'Uploading...' : `Upload ${selectedYear} Murti PNG`}
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        className="hidden"
+                        onChange={(e) =>
+                          handleUploadAsset('murti_url', e.target.files?.[0], `murti_${selectedYear}`)
+                        }
+                      />
+                    </label>
+                    {!murtiCloudReady && (
+                      <button
+                        type="button"
+                        disabled={Boolean(uploadingKey)}
+                        onClick={() =>
+                          handlePushLocalDefaultToCloud(
+                            'murti_url',
+                            '/assets/murti-2026.png',
+                            `murti_${selectedYear}`
+                          )
+                        }
+                        className="btn-outline text-xs"
+                      >
+                        <CloudUpload className="w-4 h-4" />
+                        {uploadingKey === 'murti_url' ? 'Syncing...' : 'Save Current to Cloud'}
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>

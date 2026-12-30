@@ -318,6 +318,7 @@ export default function Visits() {
   };
   const totalPages = Math.max(1, Math.ceil(filteredVisits.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
+  const paginatedVisits = filteredVisits.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
   const openCreateModal = () => {
     setEditingVisit(null);
