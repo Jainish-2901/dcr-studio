@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { ArrowUpDown, CalendarHeart, ChevronDown, Download, Edit2, Edit3, ExternalLink, FileSpreadsheet, FileText, Plus, RotateCcw, Search, Send, Trash2 } from 'lucide-react';
+import { ArrowUpDown, CalendarDays, CalendarHeart, ChevronDown, Download, Edit2, Edit3, ExternalLink, FileSpreadsheet, FileText, List, Plus, RotateCcw, Search, Send, Sparkles, Trash2 } from 'lucide-react';
 import { api } from '../lib/api';
 import { getCloudinaryDownloadUrl, optimizeCloudinaryUrl } from '../lib/cloudinary';
 import { AARTI_SLOTS, formatDateGujarati, formatTimeGujarati } from '../lib/gujarati';
@@ -52,6 +52,7 @@ export default function Visits() {
     String(new Date().getFullYear())
   );
   const [sortOrder, setSortOrder] = usePersistedState('dcr_visits_sort', 'desc'); // 'desc' | 'asc'
+  const [viewMode, setViewMode] = usePersistedState('dcr_visits_view', 'list'); // 'list' | 'calendar'
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(() => !api.getCached('/api/visits'));
   const [modalOpen, setModalOpen] = useState(false);
@@ -60,6 +61,7 @@ export default function Visits() {
   const [guestSearch, setGuestSearch] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [renderingId, setRenderingId] = useState(null);
+  const [batchProgress, setBatchProgress] = useState(null);
   const [expandedId, setExpandedId] = useState(null);
 
   const [form, setForm] = usePersistedState('dcr_draft_visit_form', createEmptyVisit());
@@ -259,9 +261,63 @@ export default function Visits() {
     setPage(1);
   }, [selectedYear]);
 
+  const pendingDrafts = useMemo(
+    () => filteredVisits.filter((v) => !v.generated_poster_url),
+    [filteredVisits]
+  );
+
+  const groupedByDate = useMemo(() => {
+    const map = new Map();
+    for (const v of filteredVisits) {
+      const d = v.visit_date || 'Unknown';
+      if (!map.has(d)) map.set(d, []);
+      map.get(d).push(v);
+    }
+    const entries = Array.from(map.entries());
+    entries.sort(([da], [db]) => (sortOrder === 'asc' ? da.localeCompare(db) : db.localeCompare(da)));
+    return entries;
+  }, [filteredVisits, sortOrder]);
+
+  const openCreateModalForSlot = (dateIso, slot) => {
+    setEditingVisit(null);
+    setGuestSearch('');
+    setForm((prev) => ({
+      ...prev,
+      visit_date: dateIso,
+      aarti_slot: slot,
+      festival_year: Number(dateIso.slice(0, 4)) || prev.festival_year,
+    }));
+    setModalOpen(true);
+  };
+
+  const handleBatchGeneratePending = async () => {
+    if (!pendingDrafts.length || batchProgress) return;
+    if (
+      !window.confirm(
+        `Generate HD posters for all ${pendingDrafts.length} pending Draft visit(s) and send to Telegram?`
+      )
+    ) {
+      return;
+    }
+
+    let okCount = 0;
+    setBatchProgress({ done: 0, total: pendingDrafts.length });
+    for (let i = 0; i < pendingDrafts.length; i++) {
+      const v = pendingDrafts[i];
+      setBatchProgress({ done: i + 1, total: pendingDrafts.length });
+      try {
+        await api.post(`/api/visits/${v.id}/render`, { send_telegram: true });
+        okCount += 1;
+      } catch {
+        // Continue remaining queue even if one fails
+      }
+    }
+    setBatchProgress(null);
+    toast.success(`Batch finished: ${okCount}/${pendingDrafts.length} posters generated!`);
+    loadData();
+  };
   const totalPages = Math.max(1, Math.ceil(filteredVisits.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
-  const paginatedVisits = filteredVisits.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
   const openCreateModal = () => {
     setEditingVisit(null);
@@ -374,9 +430,25 @@ export default function Visits() {
             Auto-converts date/time to Gujarati numerals and generates ready-to-share HD posters.
           </p>
         </div>
-        <button onClick={openCreateModal} className="btn-gold">
-          <Plus className="w-4 h-4" /> New Visit Story
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {pendingDrafts.length > 0 && (
+            <button
+              type="button"
+              onClick={handleBatchGeneratePending}
+              disabled={Boolean(batchProgress)}
+              className="btn-outline text-xs sm:text-sm"
+              title="Sequentially generate all Draft visit posters and send to Telegram"
+            >
+              <Sparkles className={`w-4 h-4 ${batchProgress ? 'animate-spin' : ''}`} />
+              {batchProgress
+                ? `Generating ${batchProgress.done}/${batchProgress.total}...`
+                : `Generate All Pending (${pendingDrafts.length})`}
+            </button>
+          )}
+          <button onClick={openCreateModal} className="btn-gold">
+            <Plus className="w-4 h-4" /> New Visit Story
+          </button>
+        </div>
       </div>
 
       {/* Right-aligned Calendar Year Selector + Sort + Export (Excel/PDF) */}
@@ -387,6 +459,26 @@ export default function Visits() {
         </p>
 
         <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex p-0.5 rounded-xl bg-black/35 border border-gold-400/20">
+            <button
+              type="button"
+              onClick={() => setViewMode('list')}
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition ${
+                viewMode === 'list' ? 'bg-gold-400 text-maroon-950' : 'text-amber-100/75 hover:text-gold-200'
+              }`}
+            >
+              <List className="w-3.5 h-3.5" /> List
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('calendar')}
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition ${
+                viewMode === 'calendar' ? 'bg-gold-400 text-maroon-950' : 'text-amber-100/75 hover:text-gold-200'
+              }`}
+            >
+              <CalendarDays className="w-3.5 h-3.5" /> Day-by-Day
+            </button>
+          </div>
           <button
             type="button"
             onClick={() => setSortOrder((s) => (s === 'desc' ? 'asc' : 'desc'))}
@@ -421,6 +513,81 @@ export default function Visits() {
       ) : filteredVisits.length === 0 ? (
         <div className="glass-card p-10 text-center text-amber-100/65">
           No visit stories found for {selectedYear === 'all' ? 'any year' : selectedYear}.
+        </div>
+      ) : viewMode === 'calendar' ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {groupedByDate.map(([dateIso, dayVisits], dayIdx) => {
+            const bookedSlots = new Set(dayVisits.map((v) => v.aarti_slot));
+            const freeSlots = AARTI_SLOTS.slice(0, 3).filter((s) => !bookedSlots.has(s));
+
+            return (
+              <div key={dateIso} className="glass-card p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-gold-400/15">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-gold-400/20 text-gold-200 border border-gold-400/35">
+                      Day {sortOrder === 'asc' ? dayIdx + 1 : groupedByDate.length - dayIdx}
+                    </span>
+                    <span className="font-bold text-sm text-amber-50">
+                      {formatDateGujarati(dateIso)}
+                    </span>
+                  </div>
+                  <span className="text-[11px] text-amber-100/65">
+                    {dayVisits.length} guest(s)
+                  </span>
+                </div>
+
+                <div className="space-y-2">
+                  {dayVisits.map((v) => (
+                    <div
+                      key={v.id}
+                      className="p-2.5 rounded-xl bg-black/30 border border-gold-400/15 flex items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-amber-50 truncate">
+                          {v.guests?.name_gujarati || 'Guest'}
+                        </p>
+                        <p className="text-[11px] text-gold-300/85 truncate">
+                          {v.aarti_slot} • {formatTimeGujarati(v.visit_time)}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span
+                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                            v.generated_poster_url
+                              ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/35'
+                              : 'bg-white/10 text-amber-100/65 border-white/10'
+                          }`}
+                        >
+                          {v.generated_poster_url ? 'Ready' : 'Draft'}
+                        </span>
+                        <Link to={`/visits/${v.id}/edit`} className="btn-outline text-[11px] py-1 px-2">
+                          <Edit3 className="w-3 h-3" />
+                        </Link>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {freeSlots.length > 0 && (
+                  <div className="pt-1 flex flex-wrap items-center gap-1.5">
+                    <span className="text-[10px] uppercase tracking-wider text-amber-100/50 mr-1">
+                      Free slots:
+                    </span>
+                    {freeSlots.map((slot) => (
+                      <button
+                        key={slot}
+                        type="button"
+                        onClick={() => openCreateModalForSlot(dateIso, slot)}
+                        className="text-[11px] px-2.5 py-1 rounded-lg border border-dashed border-gold-400/30 text-gold-200/85 hover:bg-gold-400/15 transition"
+                      >
+                        + {slot}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       ) : (
         <>

@@ -127,3 +127,96 @@ async def send_poster_notification(
                     await asyncio.sleep(1.2)
 
     return False
+
+
+async def send_text_notification(
+    text: str,
+    button_text: str | None = None,
+    button_url: str | None = None,
+) -> bool:
+    """Send a rich HTML text alert (lineup, missing-photo nudge, weekly digest) to Telegram."""
+    settings = get_settings()
+    token = settings.telegram_bot_token.strip().strip('"').strip("'")
+    chat_id = settings.telegram_admin_chat_id.strip().strip('"').strip("'")
+    api_url = f"https://api.telegram.org/bot{token}/sendMessage"
+
+    html_text = _safe_caption(text, 3900)
+    plain_text = _strip_html(text)[:3900]
+
+    payload: dict[str, Any] = {
+        "chat_id": chat_id,
+        "text": html_text,
+        "parse_mode": "HTML",
+        "disable_web_page_preview": True,
+    }
+    if button_text and button_url and button_url.startswith("https://"):
+        payload["reply_markup"] = {"inline_keyboard": [[{"text": button_text, "url": button_url}]]}
+
+    async with httpx.AsyncClient(timeout=20.0) as client:
+        for attempt in range(2):
+            try:
+                resp = await client.post(api_url, json=payload)
+                if resp.status_code == 200:
+                    return True
+                err_text = resp.text or ""
+                if "parse entities" in err_text.lower() or "unclosed" in err_text.lower():
+                    plain_payload = {k: v for k, v in payload.items() if k != "parse_mode"}
+                    plain_payload["text"] = plain_text
+                    resp2 = await client.post(api_url, json=plain_payload)
+                    if resp2.status_code == 200:
+                        return True
+                if 400 <= resp.status_code < 500:
+                    break
+            except Exception as exc:
+                logger.warning("Telegram sendMessage attempt %s error: %s", attempt + 1, exc)
+                if attempt == 0:
+                    await asyncio.sleep(1.0)
+    return False
+
+
+async def send_poster_url_notification(
+    poster_url: str,
+    caption: str,
+    edit_url: str,
+) -> bool:
+    """Send an already-uploaded Cloudinary poster URL directly via Telegram sendPhoto (zero extra bytes!)."""
+    if not poster_url or not poster_url.startswith("https://"):
+        return False
+
+    settings = get_settings()
+    token = settings.telegram_bot_token.strip().strip('"').strip("'")
+    chat_id = settings.telegram_admin_chat_id.strip().strip('"').strip("'")
+    api_url = f"https://api.telegram.org/bot{token}/sendPhoto"
+
+    buttons: list[dict[str, str]] = []
+    if edit_url and edit_url.startswith("https://"):
+        buttons.append({"text": "✏️ Edit in DCR Studio", "url": edit_url})
+    dl_url = (
+        poster_url.replace("/upload/", "/upload/fl_attachment/")
+        if "res.cloudinary.com" in poster_url and "/upload/" in poster_url and "fl_attachment" not in poster_url
+        else poster_url
+    )
+    buttons.append({"text": "📥 Download HD", "url": dl_url})
+
+    payload: dict[str, Any] = {
+        "chat_id": chat_id,
+        "photo": poster_url,
+        "caption": _safe_caption(caption, 1000),
+        "parse_mode": "HTML",
+        "reply_markup": {"inline_keyboard": [buttons]},
+    }
+
+    async with httpx.AsyncClient(timeout=25.0) as client:
+        try:
+            resp = await client.post(api_url, json=payload)
+            if resp.status_code == 200:
+                return True
+            err_text = resp.text or ""
+            if "parse entities" in err_text.lower() or "unclosed" in err_text.lower():
+                plain_payload = {k: v for k, v in payload.items() if k != "parse_mode"}
+                plain_payload["caption"] = _strip_html(caption)[:1000]
+                resp2 = await client.post(api_url, json=plain_payload)
+                return resp2.status_code == 200
+        except Exception as exc:
+            logger.warning("Telegram sendPhoto by URL error: %s", exc)
+    return False

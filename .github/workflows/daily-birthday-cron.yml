@@ -1,33 +1,53 @@
-name: Daily Birthday Reminders Cron
+name: Daily Reminders Cron (9 AM & 9 PM IST)
 
 on:
   schedule:
-    # 03:30 UTC daily = 09:00 AM IST
+    # 03:30 UTC daily = 09:00 AM IST (Today's B'day + Tomorrow's B'day Auto-Gen + Today's Visits + Missing Photo + Sunday Digest)
     - cron: '30 3 * * *'
+    # 15:30 UTC daily = 09:00 PM IST (Tomorrow's Visits Advance Lineup)
+    - cron: '30 15 * * *'
   workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Reminder mode (morning, evening, or all)'
+        required: true
+        default: 'all'
+        type: choice
+        options:
+          - morning
+          - evening
+          - all
 
 jobs:
-  trigger-birthday-reminders:
+  trigger-daily-reminders:
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
     steps:
-      - name: Call DCR Studio daily birthdays endpoint
+      - name: Call DCR Studio daily reminders endpoint
         env:
           BACKEND_URL: ${{ secrets.BACKEND_URL }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          DISPATCH_MODE: ${{ github.event.inputs.mode }}
         run: |
           if [ -z "$BACKEND_URL" ] || [ -z "$CRON_SECRET" ]; then
             echo "ERROR: BACKEND_URL and CRON_SECRET GitHub secrets must be configured."
             exit 1
           fi
 
+          MODE="morning"
+          if [ -n "$DISPATCH_MODE" ]; then
+            MODE="$DISPATCH_MODE"
+          elif [ "${{ github.event.schedule }}" = "30 15 * * *" ]; then
+            MODE="evening"
+          fi
+
           CLEAN_URL="${BACKEND_URL%/}"
-          echo "Triggering ${CLEAN_URL}/api/reminders/daily-birthdays ..."
+          echo "Triggering ${CLEAN_URL}/api/reminders/daily-birthdays?mode=${MODE} ..."
 
           RESPONSE=$(curl -sS -w "\n%{http_code}" \
             --max-time 90 \
-            -X POST "${CLEAN_URL}/api/reminders/daily-birthdays" \
+            -X POST "${CLEAN_URL}/api/reminders/daily-birthdays?mode=${MODE}" \
             -H "X-Cron-Secret: ${CRON_SECRET}" \
             -H "Content-Type: application/json")
 
@@ -38,6 +58,6 @@ jobs:
           echo "Response: $HTTP_BODY"
 
           if [ "$HTTP_CODE" -lt 200 ] || [ "$HTTP_CODE" -ge 300 ]; then
-            echo "FAILED: Daily birthday reminder endpoint returned HTTP $HTTP_CODE"
+            echo "FAILED: Daily reminder endpoint returned HTTP $HTTP_CODE"
             exit 1
           fi
