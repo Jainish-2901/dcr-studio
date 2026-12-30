@@ -70,6 +70,10 @@ class RenderRequest(BaseModel):
     custom_layers_json: list[dict[str, Any]] | None = None
     ai_wish_text: str | None = None
     send_telegram: bool = False
+    poster_data_url: str | None = Field(
+        default=None,
+        description="Optional exact 1080x1920 PNG data URL exported from live canvas preview",
+    )
 
 
 # --- Templates ---

@@ -9,6 +9,7 @@ import { usePersistedState } from '../lib/usePersistedState';
 import Modal from '../components/Modal';
 import Pagination from '../components/Pagination';
 import YearPicker from '../components/YearPicker';
+import { ListSkeleton } from '../components/Skeleton';
 
 const PAGE_SIZE = 10;
 
@@ -44,15 +45,15 @@ const createEmptyVisit = () => ({
 });
 
 export default function Visits() {
-  const [visits, setVisits] = useState([]);
-  const [guests, setGuests] = useState([]);
+  const [visits, setVisits] = useState(() => api.getCached('/api/visits') || []);
+  const [guests, setGuests] = useState(() => api.getCached('/api/guests') || []);
   const [selectedYear, setSelectedYear] = usePersistedState(
     'dcr_visits_year',
     String(new Date().getFullYear())
   );
   const [sortOrder, setSortOrder] = usePersistedState('dcr_visits_sort', 'desc'); // 'desc' | 'asc'
   const [page, setPage] = useState(1);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !api.getCached('/api/visits'));
   const [modalOpen, setModalOpen] = useState(false);
   const [editingVisit, setEditingVisit] = useState(null);
   const [editForm, setEditForm] = useState(createEmptyVisit());
@@ -416,7 +417,7 @@ export default function Visits() {
       </div>
 
       {loading ? (
-        <div className="py-12 text-center text-amber-100/60">Loading visit stories...</div>
+        <ListSkeleton rows={6} />
       ) : filteredVisits.length === 0 ? (
         <div className="glass-card p-10 text-center text-amber-100/65">
           No visit stories found for {selectedYear === 'all' ? 'any year' : selectedYear}.

@@ -3,9 +3,46 @@ import { supabase } from './supabase';
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000').replace(/\/$/, '');
 
-// Lightweight in-memory GET cache (TTL: 60s) for instant tab/page switching
-const GET_CACHE_TTL_MS = 60_000;
+// Two-tier cache (in-memory + localStorage SWR) for instant 0ms PWA/tab boot
+const SOFT_TTL_MS = 30_000;      // Background refresh after 30s
+const HARD_TTL_MS = 10 * 60_000; // Serve persisted cache instantly up to 10 min
+const LS_PREFIX = 'dcr_swr_v1:';
 const getCache = new Map();
+const inflightGets = new Map();
+
+function readPersistedCache(path) {
+  try {
+    const raw = localStorage.getItem(LS_PREFIX + path);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed.ts !== 'number') return null;
+    if (Date.now() - parsed.ts > HARD_TTL_MS) {
+      localStorage.removeItem(LS_PREFIX + path);
+      return null;
+    }
+    getCache.set(path, parsed);
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writePersistedCache(path, data, ts) {
+  // Persist lightweight list/metadata endpoints for instant PWA reload
+  if (path.length > 80) return;
+  try {
+    const serialized = JSON.stringify({ data, ts });
+    if (serialized.length < 400_000) {
+      localStorage.setItem(LS_PREFIX + path, serialized);
+    }
+  } catch {
+    // Ignore storage quota errors cleanly
+  }
+}
+
+function getCacheEntry(path) {
+  return getCache.get(path) || readPersistedCache(path);
+}
 
 function invalidateCacheForPath(path) {
   const base = path.split('?')[0];
@@ -15,10 +52,41 @@ function invalidateCacheForPath(path) {
       getCache.delete(key);
     }
   }
+  try {
+    const toRemove = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(LS_PREFIX)) {
+        const p = k.slice(LS_PREFIX.length);
+        if (p.startsWith(resource) || p === '/api/birthdays' || p === '/api/visits') {
+          toRemove.push(k);
+        }
+      }
+    }
+    toRemove.forEach((k) => localStorage.removeItem(k));
+  } catch {
+    // ignore
+  }
 }
 
 export function clearApiCache() {
   getCache.clear();
+  inflightGets.clear();
+  try {
+    const toRemove = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(LS_PREFIX)) toRemove.push(k);
+    }
+    toRemove.forEach((k) => localStorage.removeItem(k));
+  } catch {
+    // ignore
+  }
+}
+
+export function getCachedData(path) {
+  const entry = getCacheEntry(path);
+  return entry ? entry.data : null;
 }
 
 async function getAuthHeader() {
@@ -27,17 +95,7 @@ async function getAuthHeader() {
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
-export async function apiRequest(path, options = {}) {
-  const method = (options.method || 'GET').toUpperCase();
-
-  // Serve cached GET immediately when fresh
-  if (method === 'GET' && !options.skipCache) {
-    const cached = getCache.get(path);
-    if (cached && Date.now() - cached.ts < GET_CACHE_TTL_MS) {
-      return cached.data;
-    }
-  }
-
+async function fetchJson(path, options, method) {
   const headers = {
     ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
     ...(await getAuthHeader()),
@@ -81,6 +139,7 @@ export async function apiRequest(path, options = {}) {
   if (method === 'GET') {
     const ts = Date.now();
     getCache.set(path, { data, ts });
+    writePersistedCache(path, data, ts);
     // Pre-populate per-item cache when lists load so Editors open instantaneously (0ms!)
     if (path === '/api/visits' && Array.isArray(data)) {
       data.forEach((v) => {
@@ -94,8 +153,40 @@ export async function apiRequest(path, options = {}) {
   return data;
 }
 
+export async function apiRequest(path, options = {}) {
+  const method = (options.method || 'GET').toUpperCase();
+
+  if (method === 'GET' && !options.skipCache) {
+    const cached = getCacheEntry(path);
+    if (cached) {
+      const age = Date.now() - cached.ts;
+      // If slightly stale, silently revalidate in background without blocking UI!
+      if (age >= SOFT_TTL_MS && !inflightGets.has(path)) {
+        const bg = fetchJson(path, options, 'GET')
+          .catch(() => {})
+          .finally(() => inflightGets.delete(path));
+        inflightGets.set(path, bg);
+      }
+      return cached.data;
+    }
+
+    // Deduplicate concurrent identical GET requests
+    if (inflightGets.has(path)) {
+      return inflightGets.get(path);
+    }
+    const reqPromise = fetchJson(path, options, 'GET').finally(() => {
+      inflightGets.delete(path);
+    });
+    inflightGets.set(path, reqPromise);
+    return reqPromise;
+  }
+
+  return fetchJson(path, options, method);
+}
+
 export const api = {
   get: (path, options = {}) => apiRequest(path, { method: 'GET', ...options }),
+  getCached: (path) => getCachedData(path),
   post: (path, body) =>
     apiRequest(path, {
       method: 'POST',
@@ -131,7 +222,12 @@ export async function uploadImageToCloudinary(file, folder = 'guests', publicId 
   return api.post(`/api/uploads/image?folder=${encodeURIComponent(folder)}${idParam}`, formData);
 }
 
-export async function checkAuthRateLimit() {
-  // Non-blocking warm-up ping so email login never stalls when Render is waking up
+export function warmUpBackend() {
+  // Fire-and-forget warm-up ping so backend wakes up while user types credentials
+  fetch(`${API_BASE}/api/health`, { method: 'GET' }).catch(() => {});
+}
+
+export function checkAuthRateLimit() {
+  // Non-blocking warm-up ping (never awaits or delays login!)
   fetch(`${API_BASE}/api/auth/rate-limit-check`, { method: 'POST' }).catch(() => {});
 }

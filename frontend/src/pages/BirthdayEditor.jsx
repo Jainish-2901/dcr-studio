@@ -172,7 +172,7 @@ export default function BirthdayEditor() {
     }
   };
 
-  const handleRenderAndSend = async () => {
+  const handleRenderAndSend = async (posterDataUrl) => {
     setRendering(true);
     try {
       const res = await api.post(`/api/birthdays/${guestId}/render`, {
@@ -182,13 +182,14 @@ export default function BirthdayEditor() {
         custom_layers_json: layers,
         ai_wish_text: wishText,
         send_telegram: true,
+        poster_data_url: typeof posterDataUrl === 'string' ? posterDataUrl : undefined,
       });
       setPosterUrl(res.poster_url);
-      toast.success(
-        res.telegram_sent
-          ? 'Birthday HD PNG saved & sent!'
-          : 'Birthday HD PNG saved!'
-      );
+      if (res.telegram_sent) {
+        toast.success('Birthday HD PNG saved & sent to Telegram!');
+      } else {
+        toast.error('Birthday HD PNG saved, but Telegram notification failed.');
+      }
     } catch (err) {
       toast.error(err.message || 'Render failed.');
     } finally {

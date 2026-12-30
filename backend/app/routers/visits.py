@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import copy
 from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -63,6 +64,24 @@ def _merge_visit_layers(
     return merged
 
 
+def _decode_poster_data_url(data_url: str | None) -> bytes | None:
+    """Decode exact 1080x1920 PNG data URL from browser canvas preview if provided."""
+    if not data_url:
+        return None
+    raw = str(data_url).strip()
+    if not raw.startswith("data:image/png;base64,"):
+        return None
+    b64_part = raw.split(",", 1)[1]
+    try:
+        data = base64.b64decode(b64_part)
+    except Exception:
+        return None
+    # Guard against empty or absurdly large payloads (>15 MB)
+    if not data or len(data) > 15 * 1024 * 1024:
+        return None
+    return data
+
+
 async def _render_and_save_visit(
     visit: dict[str, Any],
     guest: dict[str, Any],
@@ -81,7 +100,8 @@ async def _render_and_save_visit(
     )
 
     layers = _merge_visit_layers(base_layers, guest, visit, custom_layers)
-    png_bytes = await render_poster_png(theme, assets, footer, layers)
+    exact_png = _decode_poster_data_url(req.poster_data_url if req else None)
+    png_bytes = exact_png if exact_png is not None else await render_poster_png(theme, assets, footer, layers)
     year = int(visit.get("festival_year", 2026))
     poster_url = upload_visit_poster(png_bytes, visit["id"], year)
 

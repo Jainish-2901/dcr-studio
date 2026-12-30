@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 import html
 import json
 import logging
+import re
 import httpx
 
 from app.config import get_settings
@@ -16,6 +18,19 @@ def escape_tg_html(text: str | None) -> str:
     return html.escape(str(text or ""))
 
 
+def _strip_html(text: str) -> str:
+    return html.unescape(re.sub(r"<[^>]+>", "", text or ""))
+
+
+def _safe_caption(caption: str, max_len: int = 1000) -> str:
+    """Keep Telegram HTML captions under 1024 chars without splitting tags/entities."""
+    if len(caption) <= max_len:
+        return caption
+    # Strip tags safely when truncating so Telegram never rejects with Unclosed Tag 400
+    plain = _strip_html(caption)
+    return plain[: max_len - 3].rstrip() + "..."
+
+
 async def send_poster_notification(
     png_bytes: bytes,
     caption: str,
@@ -23,11 +38,15 @@ async def send_poster_notification(
     filename: str = "dcr-poster.png",
     poster_url: str | None = None,
 ) -> bool:
-    """Send ready HD 1080x1920 PNG + formatted HTML caption + inline buttons to Telegram alerts group."""
+    """Send ready HD 1080x1920 PNG + formatted HTML caption + inline buttons to Telegram alerts group.
+
+    Includes automatic retries, safe HTML fallback, and sendDocument fallback for oversized PNGs.
+    """
     settings = get_settings()
     token = settings.telegram_bot_token.strip().strip('"').strip("'")
     chat_id = settings.telegram_admin_chat_id.strip().strip('"').strip("'")
-    api_url = f"https://api.telegram.org/bot{token}/sendPhoto"
+    photo_url = f"https://api.telegram.org/bot{token}/sendPhoto"
+    doc_url = f"https://api.telegram.org/bot{token}/sendDocument"
 
     buttons: list[dict[str, str]] = []
     if edit_url and edit_url.startswith("https://"):
@@ -40,29 +59,71 @@ async def send_poster_notification(
         )
         buttons.append({"text": "📥 Download HD", "url": dl_url})
 
-    final_caption = caption[:1020]
+    raw_caption = caption
     if not (edit_url and edit_url.startswith("https://")) and edit_url:
-        final_caption = f"{caption}\n\n🔗 Edit: {escape_tg_html(edit_url)}"[:1020]
+        raw_caption = f"{caption}\n\n🔗 Edit: {escape_tg_html(edit_url)}"
 
-    data: dict[str, str] = {
+    html_caption = _safe_caption(raw_caption, 1000)
+    plain_caption = _strip_html(raw_caption)[:1000]
+
+    base_data: dict[str, str] = {
         "chat_id": chat_id,
-        "caption": final_caption,
+        "caption": html_caption,
         "parse_mode": "HTML",
     }
     if buttons:
-        data["reply_markup"] = json.dumps({"inline_keyboard": [buttons]})
+        base_data["reply_markup"] = json.dumps({"inline_keyboard": [buttons]})
 
-    files = {
-        "photo": (filename, png_bytes, "image/png"),
-    }
+    async with httpx.AsyncClient(timeout=45.0) as client:
+        # Attempt 1 & 2: sendPhoto with raw PNG bytes (or fallback to plain caption on entity error)
+        for attempt in range(2):
+            try:
+                use_photo_bytes = len(png_bytes) <= 9_500_000  # Telegram sendPhoto limit is 10 MB
+                endpoint = photo_url if use_photo_bytes else doc_url
+                field_name = "photo" if use_photo_bytes else "document"
+                files = {field_name: (filename, png_bytes, "image/png")}
 
-    try:
-        async with httpx.AsyncClient(timeout=30.0) as client:
-            resp = await client.post(api_url, data=data, files=files)
-            if resp.status_code != 200:
-                logger.warning("Telegram sendPhoto failed (%s): %s", resp.status_code, resp.text)
-                return False
-            return True
-    except Exception as exc:
-        logger.warning("Telegram notification error: %s", exc)
-        return False
+                resp = await client.post(endpoint, data=base_data, files=files)
+                if resp.status_code == 200:
+                    return True
+
+                err_text = resp.text or ""
+                logger.warning(
+                    "Telegram %s attempt %s failed (%s): %s",
+                    field_name,
+                    attempt + 1,
+                    resp.status_code,
+                    err_text,
+                )
+
+                # If HTML entity parsing failed, retry immediately with plain text caption
+                if "parse entities" in err_text.lower() or "unclosed" in err_text.lower():
+                    plain_data = {k: v for k, v in base_data.items() if k != "parse_mode"}
+                    plain_data["caption"] = plain_caption
+                    resp2 = await client.post(endpoint, data=plain_data, files=files)
+                    if resp2.status_code == 200:
+                        return True
+
+                # If sendPhoto rejected image dimensions/size, fall back to uncompressed sendDocument
+                if use_photo_bytes and (
+                    "photo_" in err_text.lower()
+                    or "image_process_failed" in err_text.lower()
+                    or "file is too big" in err_text.lower()
+                ):
+                    doc_resp = await client.post(
+                        doc_url,
+                        data=base_data,
+                        files={"document": (filename, png_bytes, "image/png")},
+                    )
+                    if doc_resp.status_code == 200:
+                        return True
+
+                # Non-retryable 4xx (bad token/chat id) -> stop retrying
+                if 400 <= resp.status_code < 500:
+                    break
+            except Exception as exc:
+                logger.warning("Telegram notification attempt %s error: %s", attempt + 1, exc)
+                if attempt == 0:
+                    await asyncio.sleep(1.2)
+
+    return False

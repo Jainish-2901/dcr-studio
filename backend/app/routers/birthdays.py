@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import copy
 from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -65,6 +66,23 @@ def merge_birthday_layers(
     return layers
 
 
+def _decode_poster_data_url(data_url: str | None) -> bytes | None:
+    """Decode exact 1080x1920 PNG data URL from browser canvas preview if provided."""
+    if not data_url:
+        return None
+    raw = str(data_url).strip()
+    if not raw.startswith("data:image/png;base64,"):
+        return None
+    b64_part = raw.split(",", 1)[1]
+    try:
+        data = base64.b64decode(b64_part)
+    except Exception:
+        return None
+    if not data or len(data) > 15 * 1024 * 1024:
+        return None
+    return data
+
+
 async def render_and_save_birthday_poster(
     guest: dict[str, Any],
     year: int,
@@ -80,7 +98,8 @@ async def render_and_save_birthday_poster(
     custom_layers = req.custom_layers_json if req else None
 
     layers = merge_birthday_layers(base_layers, guest, wish_text, custom_layers)
-    png_bytes = await render_poster_png(theme, assets, footer, layers)
+    exact_png = _decode_poster_data_url(req.poster_data_url if req else None)
+    png_bytes = exact_png if exact_png is not None else await render_poster_png(theme, assets, footer, layers)
     poster_url = upload_birthday_poster(png_bytes, guest["id"], year)
 
     sb = get_supabase()
@@ -181,6 +200,7 @@ async def list_birthdays(
 
     upcoming_list.sort(key=lambda x: x["days_until_birthday"] if x["days_until_birthday"] is not None else 999)
     past_list.sort(key=lambda x: x["days_until_birthday"] if x["days_until_birthday"] is not None else 999, reverse=True)
+    all_list.sort(key=lambda x: x["days_until_birthday"] if x["days_until_birthday"] is not None else 999)
 
     return {
         "today_ist": today.isoformat(),

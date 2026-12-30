@@ -53,6 +53,12 @@
   }
 }
 
+/* Override Konva's inline touch-action: none so mobile page scrolling works smoothly */
+.konva-scroll-safe .konvajs-content,
+.konva-scroll-safe .konvajs-content canvas {
+  touch-action: pan-y !important;
+}
+
 /* Custom sleek scrollbars */
 ::-webkit-scrollbar {
   width: 6px;

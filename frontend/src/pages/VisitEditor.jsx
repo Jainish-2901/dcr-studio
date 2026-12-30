@@ -122,7 +122,7 @@ export default function VisitEditor() {
     }
   };
 
-  const handleRenderAndSend = async () => {
+  const handleRenderAndSend = async (posterDataUrl) => {
     setRendering(true);
     try {
       const res = await api.post(`/api/visits/${id}/render`, {
@@ -131,13 +131,14 @@ export default function VisitEditor() {
         assets_json: activeAssets,
         custom_layers_json: layers,
         send_telegram: true,
+        poster_data_url: typeof posterDataUrl === 'string' ? posterDataUrl : undefined,
       });
       setVisit((prev) => ({ ...prev, generated_poster_url: res.poster_url }));
-      toast.success(
-        res.telegram_sent
-          ? 'HD PNG saved & sent!'
-          : 'HD PNG saved!'
-      );
+      if (res.telegram_sent) {
+        toast.success('HD PNG saved & sent to Telegram!');
+      } else {
+        toast.error('HD PNG saved, but Telegram notification failed.');
+      }
     } catch (err) {
       toast.error(err.message || 'Render failed.');
     } finally {

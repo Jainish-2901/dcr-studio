@@ -16,13 +16,20 @@ import { api } from '../lib/api';
 import { optimizeCloudinaryUrl } from '../lib/cloudinary';
 import { getCurrentPushSubscription, subscribeToWebPush, unsubscribeFromWebPush } from '../lib/push';
 import { formatDateGujarati } from '../lib/gujarati';
+import { DashboardSkeleton, ListSkeleton } from '../components/Skeleton';
 
 export default function Dashboard() {
-  const [guests, setGuests] = useState([]);
-  const [visits, setVisits] = useState([]);
-  const [birthdays, setBirthdays] = useState({ today: [], tomorrow: [], upcoming: [] });
-  const [templates, setTemplates] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const cachedGuests = api.getCached('/api/guests');
+  const cachedVisits = api.getCached('/api/visits');
+  const cachedBirthdays = api.getCached('/api/birthdays');
+  const cachedTemplates = api.getCached('/api/templates');
+  const hasWarmCache = Boolean(cachedGuests || cachedVisits || cachedBirthdays || cachedTemplates);
+
+  const [guests, setGuests] = useState(cachedGuests || []);
+  const [visits, setVisits] = useState(cachedVisits || []);
+  const [birthdays, setBirthdays] = useState(cachedBirthdays || { today: [], tomorrow: [], upcoming: [] });
+  const [templates, setTemplates] = useState(cachedTemplates || []);
+  const [loading, setLoading] = useState(!hasWarmCache);
   const [pushActive, setPushActive] = useState(false);
   const [expandedVisitId, setExpandedVisitId] = useState(null);
 
@@ -88,46 +95,50 @@ export default function Dashboard() {
         </button>
       </div>
 
-      {/* Stats Grid */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="glass-panel p-4">
-          <div className="flex items-center justify-between text-gold-300 mb-2">
-            <Users className="w-5 h-5" />
-            <span className="text-xs uppercase tracking-wider text-amber-100/60">Archive</span>
+      {/* Stats Grid (instant from SWR cache, shimmer skeleton on first-ever load) */}
+      {loading ? (
+        <DashboardSkeleton />
+      ) : (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="glass-panel p-4">
+            <div className="flex items-center justify-between text-gold-300 mb-2">
+              <Users className="w-5 h-5" />
+              <span className="text-xs uppercase tracking-wider text-amber-100/60">Archive</span>
+            </div>
+            <p className="text-3xl font-extrabold text-amber-50">{guests.length}</p>
+            <p className="text-xs text-amber-100/65 mt-0.5">Celebrity Guests</p>
           </div>
-          <p className="text-3xl font-extrabold text-amber-50">{loading ? '—' : guests.length}</p>
-          <p className="text-xs text-amber-100/65 mt-0.5">Celebrity Guests</p>
-        </div>
 
-        <div className="glass-panel p-4">
-          <div className="flex items-center justify-between text-gold-300 mb-2">
-            <CalendarHeart className="w-5 h-5" />
-            <span className="text-xs uppercase tracking-wider text-amber-100/60">Stories</span>
+          <div className="glass-panel p-4">
+            <div className="flex items-center justify-between text-gold-300 mb-2">
+              <CalendarHeart className="w-5 h-5" />
+              <span className="text-xs uppercase tracking-wider text-amber-100/60">Stories</span>
+            </div>
+            <p className="text-3xl font-extrabold text-amber-50">{visits.length}</p>
+            <p className="text-xs text-amber-100/65 mt-0.5">Atithi Vishesh Visits</p>
           </div>
-          <p className="text-3xl font-extrabold text-amber-50">{loading ? '—' : visits.length}</p>
-          <p className="text-xs text-amber-100/65 mt-0.5">Atithi Vishesh Visits</p>
-        </div>
 
-        <div className="glass-panel p-4">
-          <div className="flex items-center justify-between text-pink-300 mb-2">
-            <Cake className="w-5 h-5" />
-            <span className="text-xs uppercase tracking-wider text-amber-100/60">30 Days</span>
+          <div className="glass-panel p-4">
+            <div className="flex items-center justify-between text-pink-300 mb-2">
+              <Cake className="w-5 h-5" />
+              <span className="text-xs uppercase tracking-wider text-amber-100/60">30 Days</span>
+            </div>
+            <p className="text-3xl font-extrabold text-amber-50">
+              {birthdays.upcoming?.length || 0}
+            </p>
+            <p className="text-xs text-amber-100/65 mt-0.5">Upcoming Birthdays</p>
           </div>
-          <p className="text-3xl font-extrabold text-amber-50">
-            {loading ? '—' : birthdays.upcoming?.length || 0}
-          </p>
-          <p className="text-xs text-amber-100/65 mt-0.5">Upcoming Birthdays</p>
-        </div>
 
-        <div className="glass-panel p-4">
-          <div className="flex items-center justify-between text-gold-300 mb-2">
-            <Palette className="w-5 h-5" />
-            <span className="text-xs uppercase tracking-wider text-amber-100/60">Presets</span>
+          <div className="glass-panel p-4">
+            <div className="flex items-center justify-between text-gold-300 mb-2">
+              <Palette className="w-5 h-5" />
+              <span className="text-xs uppercase tracking-wider text-amber-100/60">Presets</span>
+            </div>
+            <p className="text-3xl font-extrabold text-amber-50">{templates.length}</p>
+            <p className="text-xs text-amber-100/65 mt-0.5">Saved Themes</p>
           </div>
-          <p className="text-3xl font-extrabold text-amber-50">{loading ? '—' : templates.length}</p>
-          <p className="text-xs text-amber-100/65 mt-0.5">Saved Themes</p>
         </div>
-      </div>
+      )}
 
       {/* Today / Tomorrow Birthday Alerts */}
       {(birthdays.today?.length > 0 || birthdays.tomorrow?.length > 0) && (
@@ -206,7 +217,9 @@ export default function Dashboard() {
           </Link>
         </div>
 
-        {visits.length === 0 ? (
+        {loading ? (
+          <ListSkeleton rows={4} />
+        ) : visits.length === 0 ? (
           <p className="text-sm text-amber-100/60 py-6 text-center">
             No visit stories yet. Add a guest and create your first Atithi Vishesh poster!
           </p>

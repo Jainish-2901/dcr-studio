@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { Eye, EyeOff, Lock, Sparkles, User } from 'lucide-react';
 import { supabase } from '../lib/supabase';
-import { checkAuthRateLimit } from '../lib/api';
+import { checkAuthRateLimit, warmUpBackend } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import Modal from '../components/Modal';
 
@@ -21,6 +21,11 @@ export default function Login() {
   const [forgotOpen, setForgotOpen] = useState(false);
   const [forgotEmail, setForgotEmail] = useState('');
   const [forgotBusy, setForgotBusy] = useState(false);
+
+  // Start waking up backend silently while user types credentials
+  useEffect(() => {
+    warmUpBackend();
+  }, []);
 
   if (!loading && user) {
     return <Navigate to="/" replace />;
@@ -41,8 +46,8 @@ export default function Login() {
     setSubmitting(true);
     try {
       if (cleanId.includes('@')) {
-        // Direct Supabase Auth email login (works even if backend is waking up)
-        await checkAuthRateLimit();
+        // Fire-and-forget warm-up; never block email login on backend cold start!
+        checkAuthRateLimit();
         const { error } = await supabase.auth.signInWithPassword({
           email: cleanId,
           password,

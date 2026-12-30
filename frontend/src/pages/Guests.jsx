@@ -15,6 +15,7 @@ import { usePersistedState } from '../lib/usePersistedState';
 import Modal from '../components/Modal';
 import Pagination from '../components/Pagination';
 import ImageCropModal from '../components/ImageCropModal';
+import { ListSkeleton } from '../components/Skeleton';
 
 const PAGE_SIZE = 10;
 
@@ -45,10 +46,10 @@ function getBirthdayStatus(dobStr) {
 }
 
 export default function Guests() {
-  const [guests, setGuests] = useState([]);
+  const [guests, setGuests] = useState(() => api.getCached('/api/guests') || []);
   const [search, setSearch] = usePersistedState('dcr_guests_search', '');
   const [page, setPage] = useState(1);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !api.getCached('/api/guests'));
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
 
@@ -246,7 +247,7 @@ export default function Guests() {
       </div>
 
       {loading ? (
-        <div className="py-12 text-center text-amber-100/60">Loading guest archive...</div>
+        <ListSkeleton rows={6} />
       ) : filtered.length === 0 ? (
         <div className="glass-card p-10 text-center text-amber-100/65">
           No guests found. Click &ldquo;Add Guest&rdquo; to create your first entry.

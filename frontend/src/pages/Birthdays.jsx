@@ -1,21 +1,26 @@
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { Cake, CheckCircle2, ChevronDown, Clock, Download, Edit3, ExternalLink, RefreshCw, RotateCcw, Send, Sparkles, Trash2 } from 'lucide-react';
+import { ArrowDownUp, Cake, CheckCircle2, ChevronDown, Clock, Download, Edit3, ExternalLink, RefreshCw, RotateCcw, Send, Sparkles, Trash2 } from 'lucide-react';
 import { api } from '../lib/api';
 import { getCloudinaryDownloadUrl, optimizeCloudinaryUrl } from '../lib/cloudinary';
 import { formatDobGujarati } from '../lib/gujarati';
 import { usePersistedState } from '../lib/usePersistedState';
 import Modal from '../components/Modal';
 import Pagination from '../components/Pagination';
+import { ListSkeleton } from '../components/Skeleton';
 
 const PAGE_SIZE = 10;
 
 export default function Birthdays() {
-  const [data, setData] = useState({ today: [], tomorrow: [], upcoming: [], past: [], all: [], year: 2026 });
+  const navigate = useNavigate();
+  const [data, setData] = useState(
+    () => api.getCached('/api/birthdays') || { today: [], tomorrow: [], upcoming: [], past: [], all: [], year: 2026 }
+  );
   const [tab, setTab] = usePersistedState('dcr_birthdays_tab', 'upcoming');
+  const [sortOrder, setSortOrder] = usePersistedState('dcr_birthdays_sort', 'asc');
   const [page, setPage] = useState(1);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !api.getCached('/api/birthdays'));
 
   const [wishModalGuest, setWishModalGuest] = useState(null);
   const [wishText, setWishText] = useState('');
@@ -91,7 +96,7 @@ export default function Birthdays() {
     }
     const targetId = wishModalGuest.id;
     setWishModalGuest(null);
-    window.location.href = `/birthdays/${targetId}/edit`;
+    navigate(`/birthdays/${targetId}/edit`);
   };
 
   const handleRenderAndSend = async () => {
@@ -138,7 +143,7 @@ export default function Birthdays() {
     }
   };
 
-  const list =
+  const rawList =
     (tab === 'today'
       ? data.today
       : tab === 'upcoming'
@@ -146,6 +151,13 @@ export default function Birthdays() {
       : tab === 'past'
       ? data.past
       : data.all) || [];
+  const list = [...rawList].sort((a, b) => {
+    const da = a.days_until_birthday === null || a.days_until_birthday === undefined ? 999 : a.days_until_birthday;
+    const db = b.days_until_birthday === null || b.days_until_birthday === undefined ? 999 : b.days_until_birthday;
+    if (da === 999 && db !== 999) return 1;
+    if (db === 999 && da !== 999) return -1;
+    return sortOrder === 'asc' ? da - db : db - da;
+  });
   const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
   const paginatedList = list.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
@@ -183,28 +195,40 @@ export default function Birthdays() {
         </div>
       )}
 
-      {/* Tabs */}
-      <div className="inline-flex flex-wrap p-1 rounded-xl bg-black/35 border border-gold-400/15 gap-1">
-        {[
-          ['today', `Today (${data.today?.length || 0})`],
-          ['upcoming', `Upcoming 30 Days (${data.upcoming?.length || 0})`],
-          ['past', `Past This Year (${data.past?.length || 0})`],
-          ['all', `All Guests (${data.all?.length || 0})`],
-        ].map(([key, label]) => (
-          <button
-            key={key}
-            onClick={() => setTab(key)}
-            className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-all ${
-              tab === key ? 'bg-gold-400 text-maroon-950 shadow' : 'text-amber-100/75 hover:text-gold-200'
-            }`}
-          >
-            {label}
-          </button>
-        ))}
+      {/* Tabs + Days Count Sort Toggle */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="inline-flex flex-wrap p-1 rounded-xl bg-black/35 border border-gold-400/15 gap-1">
+          {[
+            ['today', `Today (${data.today?.length || 0})`],
+            ['upcoming', `Upcoming 30 Days (${data.upcoming?.length || 0})`],
+            ['past', `Past This Year (${data.past?.length || 0})`],
+            ['all', `All Guests (${data.all?.length || 0})`],
+          ].map(([key, label]) => (
+            <button
+              key={key}
+              onClick={() => setTab(key)}
+              className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-all ${
+                tab === key ? 'bg-gold-400 text-maroon-950 shadow' : 'text-amber-100/75 hover:text-gold-200'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setSortOrder((prev) => (prev === 'asc' ? 'desc' : 'asc'))}
+          className="btn-outline text-xs py-2 px-3"
+          title="Sort by days remaining"
+        >
+          <ArrowDownUp className="w-3.5 h-3.5" />
+          {sortOrder === 'asc' ? 'Days ↑ (Soonest First)' : 'Days ↓ (Farthest First)'}
+        </button>
       </div>
 
       {loading ? (
-        <div className="py-12 text-center text-amber-100/60">Loading birthdays...</div>
+        <ListSkeleton rows={6} />
       ) : list.length === 0 ? (
         <div className="glass-card p-10 text-center text-amber-100/65">
           No guests in this birthday view yet.

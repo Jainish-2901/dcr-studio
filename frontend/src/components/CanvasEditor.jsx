@@ -467,6 +467,7 @@ export default function CanvasEditor({
   const [selectedId, setSelectedId] = useState(null);
   const [scale, setScale] = useState(0.32);
   const [uploadingImg, setUploadingImg] = useState(false);
+  const [mobileDragEnabled, setMobileDragEnabled] = useState(false);
 
   const sortedLayers = [...layers].sort((a, b) => Number(a.zIndex || 0) - Number(b.zIndex || 0));
   const selectedLayer = layers.find((l) => l.id === selectedId) || null;
@@ -536,24 +537,43 @@ export default function CanvasEditor({
     updateLayer({ ...selectedLayer, x: Math.round((CANVAS_W - w) / 2) });
   };
 
-  const handleDownloadPng = () => {
-    const prevSelected = selectedId;
-    setSelectedId(null);
-    setTimeout(() => {
-      if (!stageRef.current) return;
-      try {
-        const uri = stageRef.current.toDataURL({ pixelRatio: 1 / scale, mimeType: 'image/png' });
-        const link = document.createElement('a');
-        link.download = `dcr-story-${Date.now()}.png`;
-        link.href = uri;
-        link.click();
-        toast.success('Downloaded 1080×1920 PNG!');
-      } catch {
-        toast.error('Export failed (check CORS on external images). Use Render & Overwrite for guaranteed HD PNG.');
-      } finally {
-        setSelectedId(prevSelected);
-      }
-    }, 80);
+  const captureExactPngDataUrl = () =>
+    new Promise((resolve) => {
+      const prevSelected = selectedId;
+      setSelectedId(null);
+      setTimeout(() => {
+        try {
+          if (!stageRef.current) {
+            resolve(null);
+            return;
+          }
+          const uri = stageRef.current.toDataURL({ pixelRatio: 1 / scale, mimeType: 'image/png' });
+          resolve(uri);
+        } catch {
+          resolve(null);
+        } finally {
+          setSelectedId(prevSelected);
+        }
+      }, 90);
+    });
+
+  const handleDownloadPng = async () => {
+    const uri = await captureExactPngDataUrl();
+    if (!uri) {
+      toast.error('Export failed (check CORS on external images).');
+      return;
+    }
+    const link = document.createElement('a');
+    link.download = `dcr-story-${Date.now()}.png`;
+    link.href = uri;
+    link.click();
+    toast.success('Downloaded 1080×1920 PNG!');
+  };
+
+  const handleRenderClick = async () => {
+    if (!onRenderAndSend) return;
+    const exactDataUrl = await captureExactPngDataUrl();
+    onRenderAndSend(exactDataUrl);
   };
 
   const socials = [];
@@ -583,10 +603,23 @@ export default function CanvasEditor({
           <button type="button" onClick={handleDownloadPng} className="btn-outline text-xs py-2">
             <Download className="w-3.5 h-3.5" /> Download PNG
           </button>
+          <button
+            type="button"
+            onClick={() => setMobileDragEnabled((v) => !v)}
+            className={`lg:hidden text-xs py-2 px-3 rounded-xl border font-semibold transition-all ${
+              mobileDragEnabled
+                ? 'bg-gold-400/25 border-gold-400 text-gold-200'
+                : 'bg-black/35 border-gold-400/25 text-amber-100/80'
+            }`}
+          >
+            {mobileDragEnabled ? '✋ Drag ON (Lock Scroll)' : '↕ Scroll Safe (Tap Layer)'}
+          </button>
         </div>
 
         <div
-          className="rounded-2xl overflow-hidden border border-gold-400/35 shadow-2xl shadow-black/60 bg-black/50 touch-pan-y"
+          className={`rounded-2xl overflow-hidden border border-gold-400/35 shadow-2xl shadow-black/60 bg-black/50 ${
+            mobileDragEnabled ? '' : 'konva-scroll-safe'
+          }`}
           style={{ width: CANVAS_W * scale, height: CANVAS_H * scale }}
         >
           <Stage
@@ -796,7 +829,7 @@ export default function CanvasEditor({
             </button>
           )}
           {onRenderAndSend && (
-            <button type="button" onClick={onRenderAndSend} disabled={rendering} className="btn-gold">
+            <button type="button" onClick={handleRenderClick} disabled={rendering} className="btn-gold">
               {showSendTelegram ? <Send className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
               {rendering
                 ? 'Rendering HD PNG...'
